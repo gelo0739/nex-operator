@@ -1,40 +1,16 @@
 import { useState } from "react";
 import {
-  AlertTriangle,
   BusFront,
-  FilePenLine,
-  Loader2,
   Lock,
   Radio,
   Trash2,
+  X,
 } from "lucide-react";
-import Modal from "./Modal";
 
 // Must match the `buses` rules in firestore.rules.
 const BUS_NUMBER_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,19}$/;
 const MAX_PLATE = 20;
 const MAX_MODEL = 60;
-
-const inputClass =
-  "w-full rounded-xl border bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500";
-const readOnlyClass =
-  "cursor-not-allowed text-slate-500 focus:ring-0 focus:border-slate-200 focus:bg-slate-50";
-
-function Field({ label, error, hint, children }) {
-  return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-        {label}
-      </span>
-      {children}
-      {error ? (
-        <span className="text-xs text-red-600">{error}</span>
-      ) : (
-        hint && <span className="text-[11px] text-slate-400">{hint}</span>
-      )}
-    </label>
-  );
-}
 
 /**
  * Add / edit form for a Firestore `buses` doc. `mode` is "add" or "edit".
@@ -62,14 +38,44 @@ export default function BusFormModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
 
+  const updateField = (field) => (e) => {
+    setForm((prev) => ({ ...prev, [field]: e.target.value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
+    setError(null);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
+
+    const cleaned = {
+      busNumber: form.busNumber.trim().toUpperCase().replace(/\s+/g, "-"),
+      plateNumber: form.plateNumber.trim().toUpperCase(),
+      model: form.model.trim(),
+    };
+    const nextErrors = {};
+    if (!isEdit && !BUS_NUMBER_PATTERN.test(cleaned.busNumber)) {
+      nextErrors.busNumber =
+        "2–20 characters: letters, numbers and dashes (e.g. BUS-004).";
+    }
+    if (cleaned.plateNumber.length > MAX_PLATE) {
+      nextErrors.plateNumber = `At most ${MAX_PLATE} characters.`;
+    }
+    if (cleaned.model.length > MAX_MODEL) {
+      nextErrors.model = `At most ${MAX_MODEL} characters.`;
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
     setSaving(true);
     setError(null);
     try {
-      await onSave({ busNumber, plateNumber, model });
+      await onSave(cleaned);
     } catch (err) {
-      setError(err.message || "Failed to save bus details");
+      if (err.field) setErrors({ [err.field]: err.message });
+      else setError(err.message || "Failed to save bus details");
       setSaving(false);
     }
   };
@@ -82,7 +88,7 @@ export default function BusFormModal({
         <div className="p-6 pb-4 flex items-start justify-between border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Bus className="w-5 h-5" />
+              <BusFront className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900">
@@ -124,11 +130,14 @@ export default function BusFormModal({
                 type="text"
                 required
                 disabled={mode === "edit"}
-                value={busNumber}
-                onChange={(e) => setBusNumber(e.target.value)}
+                value={form.busNumber}
+                onChange={updateField("busNumber")}
                 placeholder="e.g. BUS-001"
                 className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 disabled:opacity-60 disabled:bg-slate-100"
               />
+              {errors.busNumber && (
+                <p className="text-xs text-red-600 mt-1">{errors.busNumber}</p>
+              )}
               {mode === "edit" && (
                 <p className="text-[10px] text-slate-400 mt-1">
                   Can't be changed — trips and live tracking use it.
@@ -143,11 +152,14 @@ export default function BusFormModal({
               <input
                 type="text"
                 required
-                value={plateNumber}
-                onChange={(e) => setPlateNumber(e.target.value)}
+                value={form.plateNumber}
+                onChange={updateField("plateNumber")}
                 placeholder="e.g. ABC 1234"
                 className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
               />
+              {errors.plateNumber && (
+                <p className="text-xs text-red-600 mt-1">{errors.plateNumber}</p>
+              )}
             </div>
           </div>
 
@@ -158,11 +170,14 @@ export default function BusFormModal({
             <input
               type="text"
               required
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
+              value={form.model}
+              onChange={updateField("model")}
               placeholder="e.g. Hino / Yutong"
               className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
             />
+            {errors.model && (
+              <p className="text-xs text-red-600 mt-1">{errors.model}</p>
+            )}
           </div>
 
           <div>
