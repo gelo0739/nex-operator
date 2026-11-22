@@ -255,6 +255,11 @@ radii, spacing, typography. Copy patterns from existing pages (`ManageConductors
 `StatusPill`, `FilterField` + `FILTER_CONTROL_CLASS`, `Pagination` + `useCursorPagination`,
 `DetailSection`, `PhotoTile`, `Modal`, `ConfirmDialog`.
 
+The `frontend-design` skill (`.claude/skills/frontend-design`) is installed to raise UI quality
+(hierarchy, spacing, states, copy, accessibility) **within** this design system — it must never
+change the palette, typefaces, radii or overall look defined here. If the skill and this section
+disagree, this section wins.
+
 - **Canvas background:** `bg-[#f4f6fa]`; **sidebar:** `bg-[#edf1f7]`; **cards:** `bg-white`.
 - **Primary / accent:** `blue-600` (hover `blue-700`, active `blue-800`), often with
   `shadow-lg shadow-blue-600/30` on buttons and `shadow-blue-500/20` on active nav.

@@ -32,7 +32,9 @@ export default function Dashboard() {
       !inoperableIds.has(bus.busId) &&
       (lineRouteIds.has(bus.routeId) || lineConductorIds.has(bus.conductorId)),
   );
-  const conductorNames = new Map(conductors.map((c) => [c.id, c.name || c.email]));
+  const conductorNames = new Map(
+    conductors.map((c) => [c.id, c.name || c.email]),
+  );
 
   const { buses: lineFleet } = useBuses(busLine);
   const totalBusCount = lineFleet.length; // this line's registered buses
@@ -133,18 +135,24 @@ export default function Dashboard() {
                 className="flex items-center justify-between gap-4 bg-white rounded-xl border border-red-100 px-4 py-3"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-950">{bus.busId}</p>
+                  <p className="text-sm font-bold text-slate-950">
+                    {bus.busId}
+                  </p>
                   <p className="text-xs text-slate-600 truncate">
                     {bus.source === "operator"
                       ? `Set inoperable by an operator · since ${formatDateTime(bus.inoperableAt)}`
                       : `${bus.routeName || "No route"} · since ${formatDateTime(bus.inoperableAt)} · reported by ${
-                          bus.conductorName || conductorNames.get(bus.conductorId) || "a conductor"
+                          bus.conductorName ||
+                          conductorNames.get(bus.conductorId) ||
+                          "a conductor"
                         }`}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setReturning({ bus, busy: false, error: null })}
+                  onClick={() =>
+                    setReturning({ bus, busy: false, error: null })
+                  }
                   className="shrink-0 flex items-center gap-2 text-xs font-semibold text-slate-700 px-4 py-2 bg-white hover:bg-slate-50 rounded-xl border border-slate-200 transition-colors cursor-pointer"
                 >
                   <Wrench className="w-3.5 h-3.5" />
@@ -162,7 +170,9 @@ export default function Dashboard() {
           buses={lineBuses}
           conductorNames={conductorNames}
           inoperableBuses={inoperableBuses}
-          onReturnToService={(bus) => setReturning({ bus, busy: false, error: null })}
+          onReturnToService={(bus) =>
+            setReturning({ bus, busy: false, error: null })
+          }
         />
       </div>
 
