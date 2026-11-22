@@ -244,7 +244,7 @@ export const describeNotification = ({ kind, busId, routeName, minutes }) => {
         title: `Bus ${busId} ended its trip`,
         body: `${route} · Notify on Arrival is now off.`,
       };
-    case "inoperable":
+    case "unavailable":
       return {
         title: `Bus ${busId} is out of service`,
         body: `It was taken out of service. Notify on Arrival is now off.`,

@@ -7,22 +7,22 @@ import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import useBuses from '../hooks/useBuses';
 import useLiveBuses from '../hooks/useLiveBuses';
-import useInoperableBuses from '../hooks/useInoperableBuses';
+import useUnavailableBuses from '../hooks/useUnavailableBuses';
 import { createBus, deleteBus, updateBus } from '../utils/busServices';
-import { clearInoperableBus, markBusInoperable } from '../utils/inoperableBuses';
+import { clearUnavailableBus, markBusUnavailable } from '../utils/unavailableBuses';
 
-function StatusBadge({ live, inoperable }) {
-  if (inoperable) {
+function StatusBadge({ live, unavailable }) {
+  if (unavailable) {
     return (
       <span
         title={
-          inoperable.source === 'operator'
-            ? 'Set inoperable by an operator — no trips until it is marked operable'
-            : `Marked inoperable by a conductor${inoperable.routeName ? ` on ${inoperable.routeName}` : ''} — no trips until it is marked operable`
+          unavailable.source === 'operator'
+            ? 'Set unavailable by an operator — no trips until it is marked available'
+            : `Marked unavailable by a conductor${unavailable.routeName ? ` on ${unavailable.routeName}` : ''} — no trips until it is marked available`
         }
         className="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-red-50 text-red-700"
       >
-        Inoperable
+        Unavailable
       </span>
     );
   }
@@ -49,13 +49,13 @@ export default function ManageBus() {
   // (status "active", reported within 5 min), keyed by its bus number.
   const liveBuses = useLiveBuses();
   const liveByNumber = new Map(liveBuses.map((b) => [b.busId, b]));
-  // Marked inoperable by a conductor or an operator (RTDB inoperableBuses) —
+  // Marked unavailable by a conductor or an operator (RTDB unavailableBuses) —
   // shown instead of Active / Inactive.
-  const inoperableBuses = useInoperableBuses(busLine);
-  const inoperableByNumber = new Map(inoperableBuses.map((b) => [b.busId, b]));
+  const unavailableBuses = useUnavailableBuses(busLine);
+  const unavailableByNumber = new Map(unavailableBuses.map((b) => [b.busId, b]));
 
   // null | { mode: 'add' } | { mode: 'edit' | 'delete', busId }
-  //      | { mode: 'status', busId, to: 'inoperable' | 'operable' } (confirm, opened from the edit pop-up)
+  //      | { mode: 'status', busId, to: 'unavailable' | 'available' } (confirm, opened from the edit pop-up)
   const [modal, setModal] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
@@ -65,7 +65,7 @@ export default function ManageBus() {
   // Look the bus up on every render so the pop-ups see live changes.
   const modalBus = modal?.busId ? buses.find((b) => b.id === modal.busId) ?? null : null;
   const modalBusLive = modalBus ? liveByNumber.get(modalBus.busNumber) : null;
-  const modalBusInoperable = modalBus ? inoperableByNumber.get(modalBus.busNumber) ?? null : null;
+  const modalBusUnavailable = modalBus ? unavailableByNumber.get(modalBus.busNumber) ?? null : null;
 
   const closeModal = () => {
     setModal(null);
@@ -102,8 +102,8 @@ export default function ManageBus() {
     setStatusSaving(true);
     setStatusError(null);
     try {
-      if (modal.to === 'inoperable') await markBusInoperable(modalBus.busNumber);
-      else await clearInoperableBus(modalBus.busNumber);
+      if (modal.to === 'unavailable') await markBusUnavailable(modalBus.busNumber);
+      else await clearUnavailableBus(modalBus.busNumber);
       backToEdit();
     } catch (err) {
       setStatusError(err.message);
@@ -147,7 +147,7 @@ export default function ManageBus() {
                   <td className="px-5 py-4">
                     <StatusBadge
                       live={liveByNumber.get(bus.busNumber)}
-                      inoperable={inoperableByNumber.get(bus.busNumber)}
+                      unavailable={unavailableByNumber.get(bus.busNumber)}
                     />
                   </td>
                   <td className="px-5 py-4 text-right">
@@ -198,7 +198,7 @@ export default function ManageBus() {
           mode={modal.mode}
           bus={modalBus}
           isActive={Boolean(modalBusLive)}
-          inoperable={modalBusInoperable}
+          unavailable={modalBusUnavailable}
           line={busLine}
           onSave={handleSave}
           onDelete={() => setModal({ mode: 'delete', busId: modalBus.id })}
@@ -245,18 +245,18 @@ export default function ManageBus() {
       {modal?.mode === 'status' && modalBus && (
         <ConfirmDialog
           title={
-            modal.to === 'inoperable'
-              ? `Mark ${modalBus.busNumber} as inoperable?`
-              : `Mark ${modalBus.busNumber} as operable?`
+            modal.to === 'unavailable'
+              ? `Mark ${modalBus.busNumber} as unavailable?`
+              : `Mark ${modalBus.busNumber} as available?`
           }
           message={
             statusError ??
-            (modal.to === 'inoperable'
-              ? 'The bus is taken out of service: conductors can’t start trips on it until you mark it operable again.'
+            (modal.to === 'unavailable'
+              ? 'The bus is taken out of service: conductors can’t start trips on it until you mark it available again.'
               : 'The bus returns to service and conductors can start trips on it again.')
           }
           confirmLabel={
-            statusSaving ? 'Saving…' : modal.to === 'inoperable' ? 'Mark as Inoperable' : 'Mark as Operable'
+            statusSaving ? 'Saving…' : modal.to === 'unavailable' ? 'Mark as Unavailable' : 'Mark as Available'
           }
           onConfirm={statusSaving ? () => {} : handleStatusChange}
           onCancel={statusSaving ? () => {} : backToEdit}

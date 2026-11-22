@@ -22,14 +22,14 @@ export { purgeOldPhotos, purgeOrphanPhotos } from "./photoRetention.js";
 // Commuter self-service account deletion (see accountDeletion.js).
 export { deleteMyAccount } from "./accountDeletion.js";
 
-// Mark as Inoperable: conductor report + push, operator set / return to
-// service, 24 h expiry of conductor reports (see inoperableBuses.js).
+// Mark as Unavailable: conductor report + push, operator set / return to
+// service, 24 h expiry of conductor reports (see unavailableBuses.js).
 export {
-  markBusInoperable,
-  markBusInoperableByOperator,
-  clearInoperableBus,
-  expireInoperableBuses,
-} from "./inoperableBuses.js";
+  markBusUnavailable,
+  markBusUnavailableByOperator,
+  clearUnavailableBus,
+  expireUnavailableBuses,
+} from "./unavailableBuses.js";
 
 // Notify on Arrival: commuters' arrival watches (see arrivalWatches.js).
 export {

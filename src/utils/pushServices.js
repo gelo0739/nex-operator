@@ -3,8 +3,8 @@ import { getToken, onMessage } from "firebase/messaging";
 import { db } from "../lib/firebase";
 import { getMessagingIfSupported } from "../lib/messaging";
 
-// Web push for operators. The markBusInoperable Cloud Function pushes "Bus X
-// marked inoperable" to every token of the line's operators and conductors,
+// Web push for operators. The markBusUnavailable Cloud Function pushes "Bus X
+// marked unavailable" to every token of the line's operators and conductors,
 // read from Firestore push_tokens/{uid} ({ tokens: { <token>: { platform,
 // updatedAt } } } — writable by its owner, readable by nobody but the Admin SDK).
 //
@@ -58,7 +58,7 @@ function showForegroundNotification(payload) {
     const notification = new Notification(title, {
       body,
       icon: "/favicon.svg",
-      tag: payload.data?.busId ? `inoperable-${payload.data.busId}` : undefined,
+      tag: payload.data?.busId ? `unavailable-${payload.data.busId}` : undefined,
     });
     notification.onclick = () => {
       window.focus();

@@ -246,8 +246,8 @@ service cloud.firestore {
         && request.resource.data.line == callerProfile().line
         && request.resource.data.conductorId == request.auth.uid
         && request.resource.data.tripId == tripId
-        // 'inoperable' = the trip was cut short by Mark as Inoperable.
-        && request.resource.data.status in ['completed', 'inoperable']
+        // 'unavailable' = the trip was cut short by Mark as Unavailable.
+        && request.resource.data.status in ['completed', 'unavailable']
         // The bus must be a real `buses` doc, and busId must be its busNumber.
         && request.resource.data.busId is string
         && request.resource.data.busDocId is string
@@ -303,7 +303,7 @@ service cloud.firestore {
 
     // Push (FCM) tokens: { tokens: { <token>: { platform, updatedAt } }, updatedAt }.
     // Each user writes only their own doc; nobody can read tokens from a
-    // client — only the Admin SDK (markBusInoperable) reads them to send pushes.
+    // client — only the Admin SDK (markBusUnavailable) reads them to send pushes.
     match /push_tokens/{userId} {
       allow read: if false;
       allow create, update: if signedIn()

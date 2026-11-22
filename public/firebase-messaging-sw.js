@@ -1,5 +1,5 @@
-// Web push for the operator dashboard ("Bus X marked inoperable", sent by the
-// markBusInoperable Cloud Function). Registered by src/utils/pushServices.js
+// Web push for the operator dashboard ("Bus X marked unavailable", sent by the
+// markBusUnavailable Cloud Function). Registered by src/utils/pushServices.js
 // with the Firebase config in the query string — Vite env isn't available in
 // a service worker. Keep the version in step with the `firebase` package.
 

@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { subscribeToInoperableBuses } from "../utils/inoperableBuses";
+import { subscribeToUnavailableBuses } from "../utils/unavailableBuses";
 
 /**
- * Buses on `busLine` that a conductor marked inoperable (RTDB
- * `inoperableBuses`, see utils/inoperableBuses.js). Entries without a known
+ * Buses on `busLine` that a conductor marked unavailable (RTDB
+ * `unavailableBuses`, see utils/unavailableBuses.js). Entries without a known
  * position (lat/lng null) are included — the map skips them, lists show them.
  */
-export default function useInoperableBuses(busLine) {
+export default function useUnavailableBuses(busLine) {
   const [buses, setBuses] = useState([]);
 
-  useEffect(() => subscribeToInoperableBuses(setBuses), []);
+  useEffect(() => subscribeToUnavailableBuses(setBuses), []);
 
   return useMemo(
     () => (busLine ? buses.filter((bus) => bus.line === busLine) : []),

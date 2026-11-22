@@ -9,8 +9,8 @@ import useLiveBuses from "../hooks/useLiveBuses";
 import useRoutes from "../hooks/useRoutes";
 import useConductors from "../hooks/useConductors";
 import usePendingLostItemCount from "../hooks/usePendingLostItemCount";
-import useInoperableBuses from "../hooks/useInoperableBuses";
-import { clearInoperableBus } from "../utils/inoperableBuses";
+import useUnavailableBuses from "../hooks/useUnavailableBuses";
+import { clearUnavailableBus } from "../utils/unavailableBuses";
 import { formatDateTime } from "../utils/format";
 
 export default function Dashboard() {
@@ -18,18 +18,18 @@ export default function Dashboard() {
   const { routes } = useRoutes(busLine);
   const { conductors } = useConductors(busLine);
   const liveBuses = useLiveBuses();
-  // Buses a conductor marked inoperable on this line (RTDB inoperableBuses).
-  const inoperableBuses = useInoperableBuses(busLine);
-  const inoperableIds = new Set(inoperableBuses.map((bus) => bus.busId));
+  // Buses a conductor marked unavailable on this line (RTDB unavailableBuses).
+  const unavailableBuses = useUnavailableBuses(busLine);
+  const unavailableIds = new Set(unavailableBuses.map((bus) => bus.busId));
 
   // RTDB activeBuses has no line field: a bus belongs to this operator's line
   // if it's running one of the line's routes or driven by one of its conductors.
-  // An inoperable bus is out of service even if a live entry is still around.
+  // An unavailable bus is out of service even if a live entry is still around.
   const lineRouteIds = new Set(routes.map((r) => r.id));
   const lineConductorIds = new Set(conductors.map((c) => c.id));
   const lineBuses = liveBuses.filter(
     (bus) =>
-      !inoperableIds.has(bus.busId) &&
+      !unavailableIds.has(bus.busId) &&
       (lineRouteIds.has(bus.routeId) || lineConductorIds.has(bus.conductorId)),
   );
   const conductorNames = new Map(
@@ -48,7 +48,7 @@ export default function Dashboard() {
   const handleReturnToService = async () => {
     setReturning((prev) => ({ ...prev, busy: true, error: null }));
     try {
-      await clearInoperableBus(returning.bus.busId);
+      await clearUnavailableBus(returning.bus.busId);
       setReturning(null); // the live listener drops the entry
     } catch (err) {
       setReturning((prev) => ({ ...prev, busy: false, error: err.message }));
@@ -109,8 +109,8 @@ export default function Dashboard() {
         })}
       </div>
 
-      {/* INOPERABLE BUSES — marked by a conductor; cleared by "Return to service" */}
-      {inoperableBuses.length > 0 && (
+      {/* UNAVAILABLE BUSES — marked by a conductor; cleared by "Return to service" */}
+      {unavailableBuses.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-2xl p-5">
           <div className="flex items-center gap-3 mb-3">
             <div className="w-9 h-9 bg-red-100 text-red-600 rounded-xl flex items-center justify-center">
@@ -118,9 +118,9 @@ export default function Dashboard() {
             </div>
             <div>
               <p className="text-sm font-bold text-red-800">
-                {inoperableBuses.length === 1
-                  ? "1 bus marked inoperable"
-                  : `${inoperableBuses.length} buses marked inoperable`}
+                {unavailableBuses.length === 1
+                  ? "1 bus marked unavailable"
+                  : `${unavailableBuses.length} buses marked unavailable`}
               </p>
               <p className="text-xs text-red-700/80">
                 Taken out of service by a conductor or from Manage Bus. Trips
@@ -129,7 +129,7 @@ export default function Dashboard() {
             </div>
           </div>
           <ul className="flex flex-col gap-2">
-            {inoperableBuses.map((bus) => (
+            {unavailableBuses.map((bus) => (
               <li
                 key={bus.busId}
                 className="flex items-center justify-between gap-4 bg-white rounded-xl border border-red-100 px-4 py-3"
@@ -140,8 +140,8 @@ export default function Dashboard() {
                   </p>
                   <p className="text-xs text-slate-600 truncate">
                     {bus.source === "operator"
-                      ? `Set inoperable by an operator · since ${formatDateTime(bus.inoperableAt)}`
-                      : `${bus.routeName || "No route"} · since ${formatDateTime(bus.inoperableAt)} · reported by ${
+                      ? `Set unavailable by an operator · since ${formatDateTime(bus.unavailableAt)}`
+                      : `${bus.routeName || "No route"} · since ${formatDateTime(bus.unavailableAt)} · reported by ${
                           bus.conductorName ||
                           conductorNames.get(bus.conductorId) ||
                           "a conductor"
@@ -169,7 +169,7 @@ export default function Dashboard() {
         <FleetMap
           buses={lineBuses}
           conductorNames={conductorNames}
-          inoperableBuses={inoperableBuses}
+          unavailableBuses={unavailableBuses}
           onReturnToService={(bus) =>
             setReturning({ bus, busy: false, error: null })
           }
@@ -181,7 +181,7 @@ export default function Dashboard() {
           title={`Return ${returning.bus.busId} to service?`}
           message={
             returning.error ??
-            "The inoperable alert is cleared and conductors can start trips on this bus again."
+            "The unavailable alert is cleared and conductors can start trips on this bus again."
           }
           confirmLabel={returning.busy ? "Returning…" : "Return to Service"}
           onConfirm={returning.busy ? () => {} : handleReturnToService}

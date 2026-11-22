@@ -1,4 +1,4 @@
-// FCM sending shared by the inoperable-bus alerts (inoperableBuses.js) and
+// FCM sending shared by the unavailable-bus alerts (unavailableBuses.js) and
 // Notify on Arrival (arrivalWatches.js).
 //
 // Tokens live in Firestore push_tokens/{uid} ({ tokens: { <token>: { platform,

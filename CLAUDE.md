@@ -71,7 +71,7 @@ database.rules.json            # Realtime Database rules (deployed)
 functions/
   index.js                     # callables: createConductor, resetConductorPassword, deleteConductor, completePasswordChange
   photoRetention.js            # scheduled: purgeOldPhotos (daily), purgeOrphanPhotos (weekly)
-  inoperableBuses.js           # Mark as Inoperable: markBusInoperable, clearInoperableBus, expireInoperableBuses (hourly)
+  unavailableBuses.js           # Mark as Unavailable: markBusUnavailable, clearUnavailableBus, expireUnavailableBuses (hourly)
   accountDeletion.js           # deleteMyAccount — commuter self-service deletion (NEX app)
   arrivalWatches.js            # Notify on Arrival: createArrivalWatch, onBusLocationWritten (RTDB trigger, us-central1), cleanupArrivalWatches (daily)
   arrivalLogic.js              # pure: route projection (mirrors NEX etaEngine.js), evaluateWatch, notification texts
@@ -97,7 +97,7 @@ src/
   hooks/                       # live-data hooks — subscribe in useEffect, return a value, unsubscribe on cleanup
     useBuses.js                # Firestore `buses` on the line → { buses, loading, error }
     useLiveBuses.js            # RTDB `activeBuses`, fresh (< 5 min) + active, rechecked every 30 s — ALL lines
-    useInoperableBuses.js      # RTDB `inoperableBuses` on the line (buses marked inoperable by a conductor)
+    useUnavailableBuses.js      # RTDB `unavailableBuses` on the line (buses marked unavailable by a conductor)
     useRoutes.js               # Firestore `routes` where line == busLine
     useConductors.js           # Firestore `users` where role == "conductor" && line == busLine
     useNewFeedback.js          # live `service_feedbacks` with status "new" on the line (bell)
@@ -112,7 +112,7 @@ src/
     routes.js                  # routeLabel(route, fallback), shortRouteName(name, separator)
     photos.js                  # resolvePhotoUrl(path, legacyUrl) — private Storage path or legacy URL
     activeBuses.js             # subscribeToActiveBuses (RTDB)
-    inoperableBuses.js         # subscribeToInoperableBuses (RTDB) + clearInoperableBus callable ("Return to service")
+    unavailableBuses.js         # subscribeToUnavailableBuses (RTDB) + clearUnavailableBus callable ("Return to service")
     pushServices.js            # web push: enableWebPush (service worker + getToken → push_tokens/{uid}), disableWebPush
     busServices.js             # createBus / updateBus / deleteBus (line-scoped, unique busNumber)
     routeServices.js           # getRoute / createRoute / updateRoute / deleteRoute
@@ -232,9 +232,9 @@ parent highlighted). To add a page, add one entry to `navItems` **and** register
 
 | Label                    | Route                            | File                              | Status |
 | ------------------------ | -------------------------------- | --------------------------------- | ------ |
-| Fleet Overview           | `/dashboard`                     | `(operator)/Dashboard.jsx`        | live — Active / Inactive (line buses − live) / conductors / pending lost items; red "N buses marked inoperable" strip with **Return to service** (ConfirmDialog → `clearInoperableBus`); `FleetMap` of the line's live buses (click to focus + follow, route covered vs ahead, pop-up with speed, conductor, time on trip, route) plus red inoperable pins (pop-up: reported by, route, since, Return to service) |
+| Fleet Overview           | `/dashboard`                     | `(operator)/Dashboard.jsx`        | live — Active / Inactive (line buses − live) / conductors / pending lost items; red "N buses marked unavailable" strip with **Return to service** (ConfirmDialog → `clearUnavailableBus`); `FleetMap` of the line's live buses (click to focus + follow, route covered vs ahead, pop-up with speed, conductor, time on trip, route) plus red unavailable pins (pop-up: reported by, route, since, Return to service) |
 | Manage Conductors        | `/manage-conductors`             | `(operator)/ManageConductors.jsx` | live — conductors on the line, status/bus from RTDB; filters, pagination; add / edit / reset password / delete |
-| Manage Bus               | `/manage-bus`                    | `(operator)/ManageBus.jsx`        | live — `buses` on the line, ACTIVE when live in RTDB, INOPERABLE (red) when in `inoperableBuses`; **Mark as Inoperable** (not while on a route) / **Mark as Operable** in the edit pop-up's Status box (ConfirmDialog, then back to the pop-up); add / edit (plate, model) / delete (blocked while live) |
+| Manage Bus               | `/manage-bus`                    | `(operator)/ManageBus.jsx`        | live — `buses` on the line, ACTIVE when live in RTDB, UNAVAILABLE (red) when in `unavailableBuses`; **Mark as Unavailable** (not while on a route) / **Mark as Available** in the edit pop-up's Status box (ConfirmDialog, then back to the pop-up); add / edit (plate, model) / delete (blocked while live) |
 | Manage Route             | `/manage-route`                  | `(operator)/ManageRoute.jsx`      | live — `routes` on the line; edit / delete (blocked while a live bus is on it) |
 | Configure Route (new)    | `/manage-route/new`              | `(operator)/ConfigureRoute.jsx`   | built — not in sidebar |
 | Configure Route (return) | `/manage-route/new?returnOf=:id` | `(operator)/ConfigureRoute.jsx`   | reached only from the editor's "Save & Create Return Route" — source reversed, same stop names, saved as a new route |
@@ -325,7 +325,7 @@ Firestore:
 - `trips/{id}` — written by the NEX conductor app when a trip ends: `tripId`, `busId` (bus
   number), `busDocId` (verified against `buses`), `conductorId`, `routeId`, `route` (name), `line`,
   `startTime` / `endTime` / `arrivalTime` (Timestamps), `createdAt`, `status` (`completed`, or
-  `inoperable` when the trip was cut short by Mark as Inoperable),
+  `unavailable` when the trip was cut short by Mark as Unavailable),
   `durationSeconds` (int), `durationFormatted`, `totalDistanceKm`, `averageSpeedKmh`,
   `startLatitude/Longitude`, `endLatitude/Longitude`. Shown as `T-XXXXXX` (`tripRef()`).
 - `service_feedbacks/{id}` — written by the NEX commuter app: `rating` (int 1–5), `comment`
@@ -354,7 +354,7 @@ exact index to create; `loadErrorMessage` shows "indexes are still building").
 
 - `push_tokens/{uid}` — FCM tokens `{ tokens: { <token>: { platform: "android" | "web",
   updatedAt } }, updatedAt }`, written by their owner (NEX conductors and commuters, dashboard
-  operators). No client can read them — only the functions (`markBusInoperable`, the arrival
+  operators). No client can read them — only the functions (`markBusUnavailable`, the arrival
   trigger; Admin SDK), which prune dead tokens.
 - `arrivalWatches/{uid}_{busId}` — Notify on Arrival: a commuter's boarding point for one bus
   `{ userId, line, busId, routeId, routeName, boardingPoint: { lat, lng }, boardingLabel,
@@ -364,16 +364,16 @@ exact index to create; `loadErrorMessage` shows "indexes are still building").
 
 Realtime Database:
 - `activeBuses/{busNumber}` — `busId` (bus number), `conductorId` (uid), `routeId`, `routeName`,
-  `lat`, `lng`, `speed` (km/h), `status` (`"active"`; briefly `"inoperable"` + `inoperableAt` just
-  before the NEX app removes a bus marked inoperable), `lastUpdated` (ms), `tripStartedAt` (ms).
+  `lat`, `lng`, `speed` (km/h), `status` (`"active"`; briefly `"unavailable"` + `unavailableAt` just
+  before the NEX app removes a bus marked unavailable), `lastUpdated` (ms), `tripStartedAt` (ms).
   Written by the NEX conductor app (and bus-simulator). A bus counts as live only if
   `status == "active"` and `lastUpdated` is < 5 min old (`useLiveBuses`). There is no `line` field
   — pages scope live buses to the line by `routeId` ∈ line routes or `conductorId` ∈ line conductors.
-- `inoperableBuses/{busNumber}` — buses taken out of service. Written only by Cloud Functions:
-  `source` (`"conductor"` via `markBusInoperable` | `"operator"` via `markBusInoperableByOperator`,
+- `unavailableBuses/{busNumber}` — buses taken out of service. Written only by Cloud Functions:
+  `source` (`"conductor"` via `markBusUnavailable` | `"operator"` via `markBusUnavailableByOperator`,
   which sets `markedBy` and has no route / position / conductor), `busId`, `conductorId`, `line`, `routeId`, `routeName` (from
-  the routes doc), `lat`/`lng` (null if unknown), `status: "inoperable"`, `inoperableAt` (ms),
-  `reportId`, `tripId`, `notifiedAt`, `notifiedCount`. Removed by `clearInoperableBus`; conductor
+  the routes doc), `lat`/`lng` (null if unknown), `status: "unavailable"`, `unavailableAt` (ms),
+  `reportId`, `tripId`, `notifiedAt`, `notifiedCount`. Removed by `clearUnavailableBus`; conductor
   reports also expire after 24 h (operator-set entries don't). No `conductorName`: every signed-in
   NEX user (commuters too) can read this node, so the dashboard resolves `conductorId` → name from
   `users` (entries written before this change may still carry one until they expire).
@@ -408,7 +408,7 @@ Helpers: `isOperator()`, `callerProfile()`, `operatorOnLine(line)` (operator **a
 - `lost_item_reports`: create = own `userId`, `status == "PENDING"`, length-checked fields; read =
   reporter or operator on the line; update = operator on the line, resolution fields only
   (`resolvedAt` a timestamp for RETURNED/CLOSED, null otherwise); delete = operator on the line.
-- `trips`: create = a conductor, own `conductorId`, own `line`, `status` `completed` | `inoperable`,
+- `trips`: create = a conductor, own `conductorId`, own `line`, `status` `completed` | `unavailable`,
   `busDocId` exists with the same `busNumber`, Timestamp times, `createdAt == request.time`, known
   keys only; read = own conductor or operator on the line; no update; delete = operator on the line.
 - `push_tokens`: create/update/delete = own doc only (keys `tokens`, `updatedAt`; ≤ 20 tokens);
@@ -422,9 +422,9 @@ Helpers: `isOperator()`, `callerProfile()`, `operatorOnLine(line)` (operator **a
 
 `activeBuses`: read = signed in; write = a **conductor** (`auth.token.role == "conductor"` custom
 claim) writing their own `conductorId`, or taking over an entry that's > 10 min stale; fields are
-validated and unknown children rejected; `status` is `active` or `inoperable` (+ `inoperableAt`).
-A `status: "active"` write is refused while `inoperableBuses/{busId}` exists (no trips on an
-inoperable bus). `inoperableBuses`: read = signed in; write = never (Admin SDK only). Tokens issued before the claim was set lack it — the NEX
+validated and unknown children rejected; `status` is `active` or `unavailable` (+ `unavailableAt`).
+A `status: "active"` write is refused while `unavailableBuses/{busId}` exists (no trips on an
+unavailable bus). `unavailableBuses`: read = signed in; write = never (Admin SDK only). Tokens issued before the claim was set lack it — the NEX
 app and bus-simulator force-refresh the ID token at trip start and retry once on
 `PERMISSION_DENIED`.
 
@@ -480,23 +480,23 @@ Operator-only account management that needs the Admin SDK lives in `functions/in
 The operator callables check the caller is an operator and the target conductor is on the
 operator's `line`.
 
-**Mark as Inoperable** (`functions/inoperableBuses.js`):
-- `markBusInoperable({ reportId, busId, routeId?, lat?, lng?, tripId?, inoperableAt? })` — called by
+**Mark as Unavailable** (`functions/unavailableBuses.js`):
+- `markBusUnavailable({ reportId, busId, routeId?, lat?, lng?, tripId?, unavailableAt? })` — called by
   the NEX app (as the conductor). Requires a conductor with a `line`, a `buses` doc with that
   `busNumber` on the line, and that the bus's live entry is theirs (or missing / > 10 min stale).
-  Writes `inoperableBuses/{busId}` in a transaction, then pushes "Bus X marked inoperable" to every
+  Writes `unavailableBuses/{busId}` in a transaction, then pushes "Bus X marked unavailable" to every
   `push_tokens` token of the line's operators and other conductors (FCM, Android channel
   `nex-alerts`; optional `DASHBOARD_URL` env adds the web click link) and prunes dead tokens.
   Idempotent per `reportId` (a `notifyClaimedAt` claim stops overlapping retries from notifying
   twice). If the push fails it returns `{ notifyFailed: true }` — the entry is already written and
   the app retries the send later.
-- `markBusInoperableByOperator({ busId })` — operator, bus on their line (Manage Bus "Mark
-  inoperable"). Refused (`failed-precondition`) while the bus has a fresh active live entry — its
-  conductor marks it from the app instead. No push. `{ alreadyInoperable: true }` if already out of service.
-- `clearInoperableBus({ busId })` — operator on the entry's line ("Return to service" / "Mark operable"); also
-  removes a leftover `activeBuses` entry in status `inoperable`.
-- `expireInoperableBuses` — hourly: removes conductor-reported `inoperableBuses` entries older than 24 h,
-  `activeBuses` entries stuck in status `inoperable` for > 10 min, and `active` entries not updated for
+- `markBusUnavailableByOperator({ busId })` — operator, bus on their line (Manage Bus "Mark
+  unavailable"). Refused (`failed-precondition`) while the bus has a fresh active live entry — its
+  conductor marks it from the app instead. No push. `{ alreadyUnavailable: true }` if already out of service.
+- `clearUnavailableBus({ busId })` — operator on the entry's line ("Return to service" / "Mark available"); also
+  removes a leftover `activeBuses` entry in status `unavailable`.
+- `expireUnavailableBuses` — hourly: removes conductor-reported `unavailableBuses` entries older than 24 h,
+  `activeBuses` entries stuck in status `unavailable` for > 10 min, and `active` entries not updated for
   > 30 min (`ABANDONED_LIVE_ENTRY_MS` — a NEX phone that died or was killed mid-trip; it recreates its entry
   with its next update if it comes back).
 
@@ -505,7 +505,7 @@ operator's `line`.
 - `createArrivalWatch({ busId, routeId, boardingPoint: { lat, lng }, boardingLabel? })` — commuter
   only (no role claim, profile role `commuter`). Projects the boarding point onto the route's
   `routeCoordinates` server-side (`boardingAlong`; refused if > 300 m off the route), refuses a bus
-  that is missing / stale (> 2 min) / inoperable / on another route / already past the point, and
+  that is missing / stale (> 2 min) / unavailable / on another route / already past the point, and
   in a transaction enforces ≤ 3 unexpired active watches per commuter (one per bus via the doc id).
 - `onBusLocationWritten` — RTDB `onValueWritten('/activeBuses/{busId}')`, **region us-central1**
   (an RTDB trigger must be in its database's region; the default instance is us-central1). Runs on
@@ -513,7 +513,7 @@ operator's `line`.
   (per-instance cache of watched bus ids, 15 s); routes cached per instance (10 min). Stale or
   detour (> 300 m off the line) updates are ignored. Stages: approaching (≤ 1500 m along the route,
   "about N min" from the route's `distanceMeters / durationSeconds × 0.8`), arriving (≤ 300 m,
-  completes), passed (completes), expired (silent); entry removed / status inoperable / bus on
+  completes), passed (completes), expired (silent); entry removed / status unavailable / bus on
   another route → cancelled with a message. Each stage is claimed in a transaction before sending
   (never twice). FCM: channel `nex-bus-arrival`, high priority, public visibility, tag per bus,
   data `{ type: 'bus_arrival', stage, busId, routeId }`; identical messages share one multicast.

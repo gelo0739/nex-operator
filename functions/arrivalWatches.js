@@ -157,12 +157,12 @@ export const createArrivalWatch = onCall({ region: REGION }, async (request) => 
 
   // 2. the bus: live, on this route, not out of service, not already past
   const rtdb = getDatabase();
-  const [liveSnap, inoperableSnap] = await Promise.all([
+  const [liveSnap, unavailableSnap] = await Promise.all([
     rtdb.ref(`activeBuses/${busId}`).get(),
-    rtdb.ref(`inoperableBuses/${busId}`).get(),
+    rtdb.ref(`unavailableBuses/${busId}`).get(),
   ]);
   const live = liveSnap.val();
-  if (inoperableSnap.exists() || live?.status === "inoperable") {
+  if (unavailableSnap.exists() || live?.status === "unavailable") {
     throw new HttpsError("failed-precondition", `Bus ${busId} has been taken out of service.`);
   }
   if (!live || live.status !== "active") {
@@ -375,8 +375,8 @@ export const onBusLocationWritten = onValueWritten(
     const items = [];
 
     // trip ended / taken out of service: every watch on this bus ends
-    if (!live || live.status === "inoperable") {
-      const reason = live ? "inoperable" : "trip_ended";
+    if (!live || live.status === "unavailable") {
+      const reason = live ? "unavailable" : "trip_ended";
       for (const doc of snapshot.docs) {
         items.push({
           ref: doc.ref,

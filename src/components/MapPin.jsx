@@ -9,13 +9,13 @@ import { Bus, TriangleAlert } from 'lucide-react';
  *  - 'bus'        blue label pill (anchor="bottom"). `active` lifts it off the
  *                 map with a spring (focused bus); `dimmed` fades it (another
  *                 bus is focused).
- *  - 'inoperable' red label pill with a warning icon (anchor="bottom") — a bus
- *                 marked inoperable. `active` / `dimmed` as for 'bus'.
+ *  - 'unavailable' red label pill with a warning icon (anchor="bottom") — a bus
+ *                 marked unavailable. `active` / `dimmed` as for 'bus'.
  */
 export default function MapPin({ variant, label, draggable = false, active = false, dimmed = false }) {
   const grab = draggable ? 'cursor-grab active:cursor-grabbing' : '';
 
-  if (variant === 'inoperable') {
+  if (variant === 'unavailable') {
     return (
       <div className={`relative flex flex-col items-center pb-1 transition-opacity duration-300 ${dimmed ? 'opacity-55' : 'opacity-100'}`}>
         <div
@@ -33,7 +33,7 @@ export default function MapPin({ variant, label, draggable = false, active = fal
             <span className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center">
               <TriangleAlert className="w-3 h-3" />
             </span>
-            {label} · Inoperable
+            {label} · Unavailable
           </div>
           <div className={`w-2 h-2 -mt-1 rotate-45 ${active ? 'bg-red-700' : 'bg-red-600'}`} />
         </div>

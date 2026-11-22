@@ -91,29 +91,29 @@ const NO_BUSES = [];
  * ahead) and a pop-up shows speed, conductor and time on the trip. Unfocus
  * (same pin, ✕, empty map, or Esc) zooms back out to where you were.
  *
- * `inoperableBuses` (marked inoperable by a conductor) get a red pin; clicking
+ * `unavailableBuses` (marked unavailable by a conductor) get a red pin; clicking
  * one opens a pop-up with a "Return to service" button (`onReturnToService`).
  */
-export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_BUSES, onReturnToService }) {
+export default function FleetMap({ buses, conductorNames, unavailableBuses = NO_BUSES, onReturnToService }) {
   const { isLoaded, loadError } = useGoogleMaps();
   const [map, setMap] = useState(null);
   const [focusedId, setFocusedId] = useState(null);
-  const [selectedInoperableId, setSelectedInoperableId] = useState(null);
+  const [selectedUnavailableId, setSelectedUnavailableId] = useState(null);
   const [routeCache, setRouteCache] = useState({}); // routeId -> [{lat,lng}] | null
   const prevViewRef = useRef(null); // view to restore when unfocusing
   const hasFittedRef = useRef(false);
 
   const focusedBus = focusedId ? buses.find((b) => b.busId === focusedId) ?? null : null;
 
-  // Inoperable buses with a known position (the rest only show in lists).
-  const mappedInoperable = useMemo(
-    () => inoperableBuses.filter((b) => Number.isFinite(b.lat) && Number.isFinite(b.lng)),
-    [inoperableBuses],
+  // Unavailable buses with a known position (the rest only show in lists).
+  const mappedUnavailable = useMemo(
+    () => unavailableBuses.filter((b) => Number.isFinite(b.lat) && Number.isFinite(b.lng)),
+    [unavailableBuses],
   );
-  const selectedInoperable = selectedInoperableId
-    ? mappedInoperable.find((b) => b.busId === selectedInoperableId) ?? null
+  const selectedUnavailable = selectedUnavailableId
+    ? mappedUnavailable.find((b) => b.busId === selectedUnavailableId) ?? null
     : null;
-  const allPins = useMemo(() => [...buses, ...mappedInoperable], [buses, mappedInoperable]);
+  const allPins = useMemo(() => [...buses, ...mappedUnavailable], [buses, mappedUnavailable]);
 
   // Frame all buses once, the first time any are on the map.
   useEffect(() => {
@@ -138,14 +138,14 @@ export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_B
     map.setZoom(zoom);
   }, [focusedBus, map]);
 
-  // Esc unfocuses (and closes an inoperable bus's pop-up).
-  const hasPopup = Boolean(focusedBus || selectedInoperable);
+  // Esc unfocuses (and closes an unavailable bus's pop-up).
+  const hasPopup = Boolean(focusedBus || selectedUnavailable);
   useEffect(() => {
     if (!hasPopup) return undefined;
     const onKeyDown = (event) => {
       if (event.key !== 'Escape') return;
       setFocusedId(null);
-      setSelectedInoperableId(null);
+      setSelectedUnavailableId(null);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -180,23 +180,23 @@ export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_B
     return { covered: [...routePath.slice(0, i + 1), here], ahead: [here, ...routePath.slice(i + 1)] };
   }, [routePath, focusLat, focusLng]);
 
-  // Inoperable pins don't move: no focus/follow, just pan to it and toggle
+  // Unavailable pins don't move: no focus/follow, just pan to it and toggle
   // its pop-up.
-  const handleInoperableClick = (bus) => {
+  const handleUnavailableClick = (bus) => {
     if (!map) return;
-    if (selectedInoperableId === bus.busId) {
-      setSelectedInoperableId(null);
+    if (selectedUnavailableId === bus.busId) {
+      setSelectedUnavailableId(null);
       return;
     }
     prevViewRef.current = null; // leaving a focused live bus: don't zoom back out
     setFocusedId(null);
-    setSelectedInoperableId(bus.busId);
+    setSelectedUnavailableId(bus.busId);
     map.panTo({ lat: bus.lat, lng: bus.lng });
   };
 
   const handleBusClick = (bus) => {
     if (!map) return;
-    setSelectedInoperableId(null);
+    setSelectedUnavailableId(null);
     if (focusedId === bus.busId) {
       setFocusedId(null);
       return;
@@ -222,7 +222,7 @@ export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_B
     popupPressAtRef.current = 0;
     if (pressedInPopup) return;
     if (focusedId) setFocusedId(null);
-    if (selectedInoperableId) setSelectedInoperableId(null);
+    if (selectedUnavailableId) setSelectedUnavailableId(null);
   };
 
   if (loadError) {
@@ -239,8 +239,8 @@ export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_B
 
   const conductorName = focusedBus ? conductorNames.get(focusedBus.conductorId) : null;
   // One FloatingOverlay per map: it shows either the focused live bus or the
-  // selected inoperable bus (never both).
-  const popupBus = focusedBus ?? selectedInoperable;
+  // selected unavailable bus (never both).
+  const popupBus = focusedBus ?? selectedUnavailable;
   const markPopupPress = (event) => {
     popupPressAtRef.current = event.timeStamp;
   };
@@ -278,17 +278,17 @@ export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_B
           );
         })}
 
-        {mappedInoperable.map((bus) => {
-          const active = bus.busId === selectedInoperable?.busId;
+        {mappedUnavailable.map((bus) => {
+          const active = bus.busId === selectedUnavailable?.busId;
           return (
             <AdvancedMarker
-              key={`inoperable-${bus.busId}`}
+              key={`unavailable-${bus.busId}`}
               position={{ lat: bus.lat, lng: bus.lng }}
-              title={`${bus.busId} — inoperable`}
+              title={`${bus.busId} — unavailable`}
               zIndex={active ? 100 : 50}
-              onClick={() => handleInoperableClick(bus)}
+              onClick={() => handleUnavailableClick(bus)}
             >
-              <MapPin variant="inoperable" label={bus.busId} active={active} dimmed={Boolean(popupBus) && !active} />
+              <MapPin variant="unavailable" label={bus.busId} active={active} dimmed={Boolean(popupBus) && !active} />
             </AdvancedMarker>
           );
         })}
@@ -349,12 +349,12 @@ export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_B
                     <TriangleAlert className="w-4 h-4" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-slate-950">{selectedInoperable.busId}</p>
-                    <p className="text-[11px] font-semibold text-red-700">This bus is inoperable</p>
+                    <p className="text-sm font-bold text-slate-950">{selectedUnavailable.busId}</p>
+                    <p className="text-[11px] font-semibold text-red-700">This bus is unavailable</p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSelectedInoperableId(null)}
+                    onClick={() => setSelectedUnavailableId(null)}
                     aria-label="Close"
                     title="Close (Esc)"
                     className="p-1 -mr-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-lg cursor-pointer"
@@ -364,20 +364,20 @@ export default function FleetMap({ buses, conductorNames, inoperableBuses = NO_B
                 </div>
                 <div className="flex flex-col gap-2 px-4 py-3">
                   <InfoRow icon={UserRound} label="Reported by">
-                    {selectedInoperable.conductorName || conductorNames.get(selectedInoperable.conductorId) || 'Unknown'}
+                    {selectedUnavailable.conductorName || conductorNames.get(selectedUnavailable.conductorId) || 'Unknown'}
                   </InfoRow>
                   <InfoRow icon={RouteIcon} label="Route">
-                    <span title={selectedInoperable.routeName ?? ''}>{selectedInoperable.routeName || 'No route assigned'}</span>
+                    <span title={selectedUnavailable.routeName ?? ''}>{selectedUnavailable.routeName || 'No route assigned'}</span>
                   </InfoRow>
                   <InfoRow icon={CalendarClock} label="Since">
-                    {formatDateTime(selectedInoperable.inoperableAt)}
+                    {formatDateTime(selectedUnavailable.unavailableAt)}
                   </InfoRow>
                 </div>
                 {onReturnToService && (
                   <div className="px-4 pb-3">
                     <button
                       type="button"
-                      onClick={() => onReturnToService(selectedInoperable)}
+                      onClick={() => onReturnToService(selectedUnavailable)}
                       className="w-full flex items-center justify-center gap-2 text-xs font-semibold text-white px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-xl shadow-lg shadow-blue-600/30 transition-colors cursor-pointer"
                     >
                       <Wrench className="w-3.5 h-3.5" />

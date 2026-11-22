@@ -81,7 +81,7 @@ export default function AppShell() {
     setIsSidebarOpen(false);
   }, [pathname]);
 
-  // Web push ("bus marked inoperable"). Already allowed → register quietly;
+  // Web push ("bus marked unavailable"). Already allowed → register quietly;
   // not decided yet → offer an "Enable alerts" button (browsers only allow the
   // permission prompt from a click). pushServices is loaded on demand.
   const uid = user?.uid;
@@ -262,12 +262,12 @@ export default function AppShell() {
 
           {/* Right Side Header Items */}
           <div className="flex items-center gap-5 ml-auto">
-            {/* Push alerts for buses marked inoperable — until allowed or blocked */}
+            {/* Push alerts for buses marked unavailable — until allowed or blocked */}
             {showEnableAlerts && (
               <button
                 type="button"
                 onClick={handleEnableAlerts}
-                title="Get a browser notification when a conductor marks a bus inoperable"
+                title="Get a browser notification when a conductor marks a bus unavailable"
                 className="flex items-center gap-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
               >
                 <BellRing className="w-3.5 h-3.5" />

@@ -3,29 +3,29 @@ import { httpsCallable } from "firebase/functions";
 import { database } from "../lib/realtime";
 import { functions } from "../lib/functions";
 
-// RTDB `inoperableBuses/{busNumber}` — buses a conductor took out of service
-// ("Mark as Inoperable" in the NEX app). Written only by the markBusInoperable
+// RTDB `unavailableBuses/{busNumber}` — buses a conductor took out of service
+// ("Mark as Unavailable" in the NEX app). Written only by the markBusUnavailable
 // Cloud Function; the NEX conductor map subscribes to the same node. Entry:
 // { busId, conductorId, line, routeId, routeName, lat, lng
-//   (null if unknown), status: "inoperable", inoperableAt (ms), reportId,
+//   (null if unknown), status: "unavailable", unavailableAt (ms), reportId,
 //   tripId, notifiedAt (ms | null), notifiedCount }.
 // Calls `callback` with the list sorted by bus number (empty list on error).
-// Returns the unsubscribe function. Line filtering happens in useInoperableBuses.
-export const subscribeToInoperableBuses = (callback) => {
+// Returns the unsubscribe function. Line filtering happens in useUnavailableBuses.
+export const subscribeToUnavailableBuses = (callback) => {
   try {
     return onValue(
-      ref(database, "inoperableBuses"),
+      ref(database, "unavailableBuses"),
       (snapshot) => {
         const data = snapshot.val() || {};
         callback(Object.values(data).sort((a, b) => String(a.busId).localeCompare(String(b.busId))));
       },
       (error) => {
-        console.error("Failed to subscribe to inoperable buses:", error);
+        console.error("Failed to subscribe to unavailable buses:", error);
         callback([]);
       },
     );
   } catch (error) {
-    console.error("Failed to set up inoperable buses subscription:", error);
+    console.error("Failed to set up unavailable buses subscription:", error);
     return () => {};
   }
 };
@@ -47,12 +47,12 @@ const call = async (name, data, fallback) => {
   }
 };
 
-// Manage Bus "Mark inoperable": takes a bus that isn't on a route out of
+// Manage Bus "Mark unavailable": takes a bus that isn't on a route out of
 // service (no new trips) until it's returned to service. No 24 h expiry.
-export const markBusInoperable = (busId) =>
-  call("markBusInoperableByOperator", { busId }, "Couldn't mark the bus inoperable.");
+export const markBusUnavailable = (busId) =>
+  call("markBusUnavailableByOperator", { busId }, "Couldn't mark the bus unavailable.");
 
-// "Return to service" / "Mark operable": removes the bus's inoperable entry.
+// "Return to service" / "Mark available": removes the bus's unavailable entry.
 // Conductors can then start trips on it again.
-export const clearInoperableBus = (busId) =>
-  call("clearInoperableBus", { busId }, "Couldn't return the bus to service.");
+export const clearUnavailableBus = (busId) =>
+  call("clearUnavailableBus", { busId }, "Couldn't return the bus to service.");
