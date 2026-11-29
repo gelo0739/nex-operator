@@ -41,10 +41,9 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const mainRef = useRef(null);
 
-  // Scroll canvas to top and close mobile drawer on route change
+  // Scroll canvas to top on route change (nav links close the mobile drawer themselves).
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
-    setIsSidebarOpen(false);
   }, [pathname]);
 
   const handleSignOut = async () => {
@@ -215,7 +214,7 @@ export default function AppShell() {
         </header>
 
         {/* PAGE CONTENT */}
-        <main ref={mainRef} className="flex-1 p-4 md:p-8 pt-4 md:pt-6 flex flex-col gap-6">
+        <main ref={mainRef} className="flex-1 p-4 md:p-8 pt-4 md:pt-6 flex flex-col gap-6 overflow-y-auto">
           <Suspense
             fallback={
               <div className="flex-1 flex items-center justify-center text-slate-400">

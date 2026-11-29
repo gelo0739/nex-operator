@@ -68,7 +68,7 @@ export default function ManageBus() {
   };
 
   return (
-    <MainLayout pageTitle="Manage Bus" pageSubtitle="View and manage your fleet inventory.">
+    <MainLayout pageTitle="Manage Bus">
       <div className="flex justify-between items-center mb-4">
         <button
           onClick={() => setModal({ mode: 'add' })}

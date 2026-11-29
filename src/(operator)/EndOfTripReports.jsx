@@ -301,9 +301,7 @@ export default function EndOfTripReports() {
         {/* DYNAMIC VIEWPORT SCROLL CONTAINER */}
         <div
           ref={scrollRef}
-          className={`overflow-x-auto overflow-y-auto min-h-[100px] ${
-            showFilters ? 'max-h-[calc(100vh-440px)]' : 'max-h-[calc(100vh-550px)]'
-          }`}
+          className="overflow-auto overscroll-contain max-h-[max(360px,calc(100vh-440px))]"
         >
           <table className="w-full text-left table-fixed min-w-[820px]">
             <colgroup>
