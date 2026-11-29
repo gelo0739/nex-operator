@@ -7,7 +7,13 @@ service firebase.storage {
       return request.auth != null;
     }
 
-    // Cross-service lookup of the caller's Firestore profile.
+    // Cross-service lookup of the caller's Firestore profile. Needs the IAM role
+    // "Firebase Rules Firestore Service Agent" on the Storage service account
+    // (service-<projectNumber>@gcp-sa-firebasestorage.iam.gserviceaccount.com);
+    // without it every firestore.get() here fails → storage/unauthorized.
+    // `firebase deploy --only storage` grants it when asked — but skips the
+    // check when non-interactive (no terminal / CI / AI agent); then add
+    // `--interactive --force`.
     function isOperator() {
       return signedIn()
         && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'operator';
@@ -41,6 +47,20 @@ service firebase.storage {
     }
     match /tickets/{fileName} {
       allow read: if isOperator();
+    }
+
+    // Fare guide charts: fare_guides/{line}/{guideId}/{timestamp}.{ext}
+    // Public (shown to every commuter in the NEX app). Only an operator of
+    // that line can upload (image, < 10 MB) or delete. Files are never
+    // overwritten — a replaced photo gets a new path and the old one is deleted.
+    match /fare_guides/{line}/{guideId}/{fileName} {
+      allow read: if true;
+      allow create: if isOperator()
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.line == line
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow delete: if isOperator()
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.line == line;
     }
 
     // Everything else is denied by default. Old photos are removed by the

@@ -89,6 +89,7 @@ src/
     useConductors.js           # Firestore `users` where role == "conductor" && line == busLine
     useNewFeedback.js          # live `service_feedbacks` with status "new" on the line (bell)
     useUnavailableBuses.js     # RTDB `unavailableBuses` on the line (bell + Fleet Overview map)
+    useFareGuides.js           # Firestore `fareGuides` (all lines — shared for now), sorted by order
     usePendingLostItemCount.js # live PENDING lost-item count on the line (Fleet Overview card)
     useLostItemChanges.js      # cheap "a report changed / arrived" signal (2 × limit-1 listeners)
     useCursorPagination.js     # numbered pages over a Firestore cursor query (feedback, lost items)
@@ -106,6 +107,7 @@ src/
     accountServices.js         # changeOwnPassword (re-authenticate + updatePassword), MIN_PASSWORD_LENGTH
     notificationServices.js    # clearNotifications (bell "Clear" → users/{uid}.notificationsClearedAt)
     unavailableBuses.js        # subscribeToUnavailableBuses (RTDB, lazy SDK), returnBusToService (callable), hasPosition
+    fareGuides.js              # FARE_GUIDE_SOURCES, prepareChartImage (resize), create/update/hide/reorder/delete
     directions.js              # fetchDrivingRoute (DirectionsService) + reverseGeocode (Geocoder)
     geo.js                     # haversineMeters, bestInsertIndex, parseHours/formatHours
     feedback.js                # FEEDBACK_TAGS/STATUSES, feedbackCategories, fetchFeedbackPage/Stats/Trend, getFeedback, updateFeedbackReview
@@ -118,6 +120,7 @@ src/
     ManageBus.jsx              # live bus table (ACTIVE from RTDB); add/edit/delete
     ManageRoute.jsx            # live route cards; edit / delete (blocked while a bus is on the route)
     ConfigureRoute.jsx         # route editor (new / edit / return) — not in the sidebar
+    FareGuide.jsx              # fare chart photos for the NEX app: add / edit / replace photo / hide / reorder / delete
     PassengerFeedback.jsx      # feedback stats (aggregation queries), filters, cursor pagination, details
     LostItemReports.jsx        # lost-item status cards, route/status filters, cursor pagination, details
     EndOfTripReports.jsx       # trip stats, filters, infinite scroll, CSV export, trip report + map
@@ -143,6 +146,7 @@ src/
     TripReportModal.jsx        # full trip report + TripMap
     BusFormModal.jsx           # add/edit/delete bus form
     ConductorFormModal.jsx     # add / edit / reset password / delete conductor + one-time credentials panel
+    FareGuideFormModal.jsx     # add / edit fare guide: type, title, effective date, description, photo
     FleetMap.jsx               # live fleet map: focus/follow a bus, covered/ahead route, pop-up
     TripMap.jsx                # completed trip start/end over its planned route
     RouteEditorMap.jsx         # editable route map: draggable pins, polyline, time/distance callout, pick mode
@@ -225,6 +229,7 @@ parent highlighted). To add a page, add one entry to `navItems` **and** register
 | Configure Route (new)    | `/manage-route/new`              | `(operator)/ConfigureRoute.jsx`   | built — not in sidebar |
 | Configure Route (return) | `/manage-route/new?returnOf=:id` | `(operator)/ConfigureRoute.jsx`   | reached only from the editor's "Save & Create Return Route" — source reversed, same stop names, saved as a new route |
 | Configure Route (edit)   | `/manage-route/:routeId/edit`    | `(operator)/ConfigureRoute.jsx`   | built — loads the route from Firestore |
+| Fare Guide               | `/fare-guide`                    | `(operator)/FareGuide.jsx`        | built — fare chart photos shown in the NEX app (Routes → Fare Guide): own rates / LTFRB matrix / government advisory; add, edit, replace photo, hide, reorder, delete |
 | Passenger Feedback       | `/feedback`                      | `(operator)/PassengerFeedback.jsx`| live — avg rating / total / 30-day trend (aggregation queries), status / route / category / date filters, cursor pagination, View Details with review (status + note); deep links `?status=new`, `?open=<id>` |
 | Lost Item Reports        | `/lost-items`                    | `(operator)/LostItemReports.jsx`  | live — Pending / Item Found / Returned / Closed cards (`count()`, follow the route filter, click to filter by status, kept live by `useLostItemChanges`), route / status filters, 5 per page, View Details with resolution (status + note) |
 | End of Trip Reports      | `/end-reports`                   | `(operator)/EndOfTripReports.jsx` | live — total trips + average duration (aggregations), route / bus / conductor / date filters, infinite scroll, CSV export, full report with TripMap |
@@ -324,6 +329,13 @@ Firestore:
   `operatorNote`, `statusUpdatedAt/By/ByEmail`, and `resolvedAt` — set when RETURNED/CLOSED,
   `null` otherwise; photo retention keys off it. Shown as `ID: #LX-XXXXXX` (`lostItemRef()`).
   Pre-lockdown reports have no `userId`.
+- `fareGuides/{id}` — fare chart photos read by the NEX app's Fare Guide screen (it lists **every**
+  doc — shared across lines for now): `title`, `description`, `effectiveDate` (free text), `source`
+  (`operator` | `ltfrb` | `government`), `imageUrl` (public download URL), `imagePath`
+  (`fare_guides/{line}/{id}/{ts}.{ext}`), `order` (ascending), `active` (false hides it in the app),
+  `line` (the adding operator's — ready for per-line guides), `createdAt`, `createdBy`, `updatedAt`
+  (**the photo version** — only changes when a new photo is uploaded; NEX re-downloads on change),
+  `editedAt`, `editedBy`. Large photos are scaled to 2560 px JPEG before upload.
 
 **Queries always filter `line == busLine`** (the rules require it). Indexes live in
 `firestore.indexes.json`. **`average()` / `sum()` aggregations need a composite index that ends in
@@ -377,6 +389,8 @@ Helpers: `isOperator()`, `callerProfile()`, `operatorOnLine(line)` (operator **a
 - `trips`: create = a conductor, own `conductorId`, own `line`, `busDocId` exists with the same
   `busNumber`, Timestamp times, `createdAt == request.time`, known keys only; read = own conductor
   or operator on the line; no update; delete = operator on the line.
+- `fareGuides`: read = anyone (public fares; NEX lists them); create/update/delete = operator on the
+  doc's `line`, validated keys/types, `line` / `createdAt` / `createdBy` locked.
 
 ### Realtime Database (`database.rules.json`, deployed)
 
@@ -392,6 +406,8 @@ app and bus-simulator force-refresh the ID token at trip start and retry once on
   Read: owner or operator (cross-service `firestore.get` on the caller's role). Docs store the
   **path**; the dashboard resolves it with `resolvePhotoUrl` (`utils/photos.js`).
 - `lost_items/{uid}/{reportId}/item.jpg | ticket.jpg` — lost-item photos, same model as feedback.
+- `fare_guides/{line}/{guideId}/{file}` — fare charts. Read: anyone. Upload / delete: an operator of
+  that line; JPEG / PNG / WebP < 10 MB.
 - `lost_items/*`, `tickets/*` (flat, legacy) — no new uploads; read = operator. Old docs keep
   working through their token URLs.
 - Everything else denied.
