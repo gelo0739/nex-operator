@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, Bus, CheckCheck, ChevronRight, Loader2, MapPin } from 'lucide-react';
+import { Bell, Bus, CheckCheck, ChevronRight, Loader2, MapPin, PackageSearch } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import useNewFeedback from '../hooks/useNewFeedback';
+import useNewLostItems from '../hooks/useNewLostItems';
 import useUnavailableBuses from '../hooks/useUnavailableBuses';
 import { hasPosition } from '../utils/unavailableBuses';
 import StarRating from './StarRating';
@@ -15,20 +16,23 @@ const PREVIEW_COUNT = 5;
 
 /**
  * Header bell: live alerts for buses on the line marked unavailable by a
- * conductor (RTDB unavailableBuses) + "new" passenger feedback, with a preview
- * popover. An unavailable alert opens the bus's reported location on the
- * Fleet Overview map. "Clear" dismisses the current notifications for this
- * operator only (stored as `notificationsClearedAt` on their profile); the
- * feedback stays "New" and the bus stays unavailable (on the map) until
- * someone acts on it.
+ * conductor (RTDB unavailableBuses), new PENDING lost-item reports and "new"
+ * passenger feedback, with a preview popover. An unavailable alert opens the
+ * bus's reported location on the Fleet Overview map; a lost item or feedback
+ * alert opens that report. "Clear" dismisses the current notifications for
+ * this operator only (stored as `notificationsClearedAt` on their profile);
+ * the reports keep their status and the bus stays unavailable (on the map)
+ * until someone acts on it.
  */
 export default function NotificationBell() {
   const { user, profile, busLine } = useAuth();
   const clearedAt = profile?.notificationsClearedAt ?? null;
-  const { items, count: feedbackCount, capped } = useNewFeedback(busLine, clearedAt);
+  const { items, count: feedbackCount, capped: feedbackCapped } = useNewFeedback(busLine, clearedAt);
+  const { items: lostItems, count: lostCount, capped: lostCapped } = useNewLostItems(busLine, clearedAt);
   const clearedMs = clearedAt?.toMillis?.() ?? 0;
   const unavailable = useUnavailableBuses(busLine).filter((bus) => (bus.unavailableAt ?? 0) > clearedMs);
-  const count = feedbackCount + unavailable.length;
+  const count = feedbackCount + lostCount + unavailable.length;
+  const capped = feedbackCapped || lostCapped;
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -69,7 +73,8 @@ export default function NotificationBell() {
   };
 
   const countLabel = capped ? `${count}+` : String(count);
-  const feedbackCountLabel = capped ? `${feedbackCount}+` : String(feedbackCount);
+  const feedbackCountLabel = feedbackCapped ? `${feedbackCount}+` : String(feedbackCount);
+  const lostCountLabel = lostCapped ? `${lostCount}+` : String(lostCount);
 
   return (
     <div className="relative" ref={containerRef}>
@@ -98,7 +103,7 @@ export default function NotificationBell() {
               <button
                 onClick={handleClear}
                 disabled={clearing}
-                title="Dismiss these notifications (feedback stays New and unavailable buses stay on the map)"
+                title="Dismiss these notifications (reports keep their status and unavailable buses stay on the map)"
                 className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-blue-700 px-2 py-1 rounded-lg hover:bg-blue-50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {clearing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCheck className="w-3.5 h-3.5" />}
@@ -114,7 +119,7 @@ export default function NotificationBell() {
                 <CheckCheck className="w-5 h-5" />
               </div>
               <p className="text-sm font-semibold text-slate-900">You’re all caught up</p>
-              <p className="text-xs text-slate-500">Unavailable buses and new passenger feedback will show up here.</p>
+              <p className="text-xs text-slate-500">Unavailable buses, new lost item reports and new passenger feedback will show up here.</p>
             </div>
           ) : (
             <ul className="max-h-[360px] overflow-y-auto divide-y divide-slate-100">
@@ -145,6 +150,28 @@ export default function NotificationBell() {
                   </button>
                 </li>
               ))}
+              {lostItems.slice(0, PREVIEW_COUNT).map((report) => (
+                <li key={`lost-${report.id}`}>
+                  <button
+                    onClick={() => go(`/lost-items?open=${encodeURIComponent(report.id)}`)}
+                    className="w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer flex items-start gap-3"
+                  >
+                    <div className="w-8 h-8 shrink-0 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+                      <PackageSearch className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900">New lost item report</p>
+                        <span className="text-[11px] text-slate-400 shrink-0">{formatDateTime(report.createdAt)}</span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-600 truncate">
+                        {[report.category, report.routeName].filter(Boolean).join(' · ') || 'Lost item'}
+                      </p>
+                      {report.description && <p className="mt-0.5 text-xs text-slate-500 line-clamp-1">{report.description}</p>}
+                    </div>
+                  </button>
+                </li>
+              ))}
               {items.slice(0, PREVIEW_COUNT).map((feedback) => {
                 const [firstTag] = feedbackCategories(feedback);
                 return (
@@ -170,13 +197,26 @@ export default function NotificationBell() {
             </ul>
           )}
 
-          <button
-            onClick={() => go(feedbackCount > 0 ? '/feedback?status=new' : '/feedback')}
-            className="w-full flex items-center justify-center gap-1 px-4 py-3 text-xs font-semibold text-blue-700 bg-slate-50 hover:bg-blue-50 border-t border-slate-100 cursor-pointer"
-          >
-            {feedbackCount > 0 ? `View all new feedback (${feedbackCountLabel})` : 'Open Passenger Feedback'}
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex border-t border-slate-100 divide-x divide-slate-100">
+            {lostCount > 0 && (
+              <button
+                onClick={() => go('/lost-items?status=PENDING')}
+                className="flex-1 flex items-center justify-center gap-1 px-4 py-3 text-xs font-semibold text-blue-700 bg-slate-50 hover:bg-blue-50 cursor-pointer"
+              >
+                Pending lost items ({lostCountLabel})
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              onClick={() => go(feedbackCount > 0 ? '/feedback?status=new' : '/feedback')}
+              className="flex-1 flex items-center justify-center gap-1 px-4 py-3 text-xs font-semibold text-blue-700 bg-slate-50 hover:bg-blue-50 cursor-pointer"
+            >
+              {feedbackCount > 0
+                ? `${lostCount > 0 ? 'New feedback' : 'View all new feedback'} (${feedbackCountLabel})`
+                : 'Open Passenger Feedback'}
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
     </div>

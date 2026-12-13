@@ -88,6 +88,7 @@ src/
     useRoutes.js               # Firestore `routes` where line == busLine
     useConductors.js           # Firestore `users` where role == "conductor" && line == busLine
     useNewFeedback.js          # live `service_feedbacks` with status "new" on the line (bell)
+    useNewLostItems.js         # live `lost_item_reports` with status PENDING on the line (bell)
     useUnavailableBuses.js     # RTDB `unavailableBuses` on the line (bell + Fleet Overview map)
     useFareGuides.js           # Firestore `fareGuides` (all lines — shared for now), sorted by order
     usePendingLostItemCount.js # live PENDING lost-item count on the line (Fleet Overview card)
@@ -129,7 +130,7 @@ src/
     AppShell.jsx               # sidebar + header (NotificationBell) + <Outlet/> — the layout route
     MainLayout.jsx             # per-page title block (pageTitle / pageSubtitle / headerAction) + body
     ProtectedRoute.jsx         # auth gate — splash while loading, /login if signed out, "No operator access" if not an operator
-    NotificationBell.jsx       # header bell: unavailable buses + "new feedback" count, preview popover, Clear
+    NotificationBell.jsx       # header bell: unavailable buses + pending lost items + new feedback, preview popover, Clear
     Modal.jsx                  # reusable pop-up shell (Escape / backdrop to close)
     ConfirmDialog.jsx          # reusable destructive-action confirm
     StatusPill.jsx             # pill with a dot, tones blue / amber / emerald / slate
@@ -231,7 +232,7 @@ parent highlighted). To add a page, add one entry to `navItems` **and** register
 | Configure Route (edit)   | `/manage-route/:routeId/edit`    | `(operator)/ConfigureRoute.jsx`   | built — loads the route from Firestore |
 | Fare Guide               | `/fare-guide`                    | `(operator)/FareGuide.jsx`        | built — fare chart photos shown in the NEX app (Routes → Fare Guide): own rates / LTFRB matrix / government advisory; add, edit, replace photo, hide, reorder, delete |
 | Passenger Feedback       | `/feedback`                      | `(operator)/PassengerFeedback.jsx`| live — avg rating / total / 30-day trend (aggregation queries), status / route / category / date filters, cursor pagination, View Details with review (status + note); deep links `?status=new`, `?open=<id>` |
-| Lost Item Reports        | `/lost-items`                    | `(operator)/LostItemReports.jsx`  | live — Pending / Item Found / Returned / Closed cards (`count()`, follow the route filter, click to filter by status, kept live by `useLostItemChanges`), route / status filters, 5 per page, View Details with resolution (status + note) |
+| Lost Item Reports        | `/lost-items`                    | `(operator)/LostItemReports.jsx`  | live — Pending / Item Found / Returned / Closed cards (`count()`, follow the route filter, click to filter by status, kept live by `useLostItemChanges`), route / status filters, 5 per page, View Details with resolution (status + note); deep links `?status=PENDING`, `?open=<id>` |
 | End of Trip Reports      | `/end-reports`                   | `(operator)/EndOfTripReports.jsx` | live — total trips + average duration (aggregations), route / bus / conductor / date filters, infinite scroll, CSV export, full report with TripMap |
 | Account Settings         | `/settings`                      | `(operator)/AccountSettings.jsx`  | built — name, email, bus line, role; change password (current + new + confirm, ≥ 8 chars; re-authenticates first, other sessions signed out); sign out |
 | Operator Login           | `/login`                         | `(operator)/OperatorLogin.jsx`    | built; outside the app shell |

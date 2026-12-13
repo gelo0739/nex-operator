@@ -66,6 +66,13 @@ export const fetchLostItemCount = async (line, filters) => {
   return snapshot.data().total;
 };
 
+// One report by id (bell deep link). null if it's gone or on another line.
+export const getLostItem = async (id, line) => {
+  const snapshot = await getDoc(doc(db, LOST_ITEMS_COLLECTION, id));
+  if (!snapshot.exists() || snapshot.data().line !== line) return null;
+  return { id: snapshot.id, ...snapshot.data() };
+};
+
 // The reporter's account email (operators may read users/*). Reports filed
 // before the lockdown have no userId.
 export const getReporterEmail = async (userId) => {
