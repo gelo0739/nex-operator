@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import useNewFeedback from '../hooks/useNewFeedback';
 import useNewLostItems from '../hooks/useNewLostItems';
 import useUnavailableBuses from '../hooks/useUnavailableBuses';
+import useConductors from '../hooks/useConductors';
 import { hasPosition } from '../utils/unavailableBuses';
 import StarRating from './StarRating';
 import CategoryPill from './CategoryPill';
@@ -33,6 +34,10 @@ export default function NotificationBell() {
   const unavailable = useUnavailableBuses(busLine).filter((bus) => (bus.unavailableAt ?? 0) > clearedMs);
   const count = feedbackCount + lostCount + unavailable.length;
   const capped = feedbackCapped || lostCapped;
+  // unavailableBuses entries carry only conductorId (the node is readable by
+  // every NEX user), so resolve the name from the line's conductors.
+  const { conductors } = useConductors(busLine);
+  const conductorNames = new Map(conductors.map((c) => [c.id, c.name || c.email]));
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
@@ -140,7 +145,7 @@ export default function NotificationBell() {
                       <p className="mt-0.5 text-xs text-slate-600 truncate">
                         {bus.source === 'operator'
                           ? 'Set unavailable by an operator'
-                          : `${bus.conductorName || 'A conductor'}${bus.routeName ? ` · ${bus.routeName}` : ''}`}
+                          : `${bus.conductorName || conductorNames.get(bus.conductorId) || 'A conductor'}${bus.routeName ? ` · ${bus.routeName}` : ''}`}
                       </p>
                       <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-blue-700">
                         <MapPin className="w-3 h-3" />

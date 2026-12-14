@@ -1,5 +1,5 @@
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Suspense, useEffect, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   Bus,
   Users,
@@ -14,23 +14,32 @@ import {
   Loader2,
   Menu,
   X,
+  BellRing,
   ChevronLeft,
   ChevronRight,
-} from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
-import NotificationBell from './NotificationBell';
-import nexLogo from '../../assets/nex-logo-blue.png';
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext";
+import NotificationBell from "./NotificationBell";
+import nexLogo from "../../assets/nex-logo-blue.png";
 
 const navItems = [
-  { id: 'dashboard', label: 'Fleet Overview', icon: Map, path: '/dashboard' },
-  { id: 'conductors', label: 'Manage Conductors', icon: Users, path: '/manage-conductors' },
-  { id: 'bus', label: 'Manage Bus', icon: Bus, path: '/manage-bus' },
-  { id: 'route', label: 'Manage Route', icon: RouteIcon, path: '/manage-route' },
-  { id: 'fare-guide', label: 'Fare Guide', icon: ReceiptText, path: '/fare-guide' },
-  { id: 'feedback', label: 'Passenger Feedback', icon: MessageSquare, path: '/feedback' },
-  { id: 'lost-items', label: 'Lost Item Reports', icon: FileText, path: '/lost-items' },
-  { id: 'end-reports', label: 'End of Trip Reports', icon: BarChart3, path: '/end-reports' },
+  { id: "dashboard", label: "Fleet Overview", icon: Map, path: "/dashboard" },
+  { id: "conductors", label: "Manage Conductors", icon: Users, path: "/manage-conductors" },
+  { id: "bus", label: "Manage Bus", icon: Bus, path: "/manage-bus" },
+  { id: "route", label: "Manage Route", icon: RouteIcon, path: "/manage-route" },
+  { id: "fare-guide", label: "Fare Guide", icon: ReceiptText, path: "/fare-guide" },
+  { id: "feedback", label: "Passenger Feedback", icon: MessageSquare, path: "/feedback" },
+  { id: "lost-items", label: "Lost Item Reports", icon: FileText, path: "/lost-items" },
+  { id: "end-reports", label: "End of Trip Reports", icon: BarChart3, path: "/end-reports" },
 ];
+
+// Web push needs a VAPID key (Firebase console → Cloud Messaging → Web Push
+// certificates) and a browser with service workers + notifications.
+const PUSH_CONFIGURED =
+  Boolean(import.meta.env.VITE_PUBLIC_FIREBASE_VAPID_KEY) &&
+  typeof window !== "undefined" &&
+  "serviceWorker" in navigator &&
+  "Notification" in window;
 
 /**
  * Persistent app shell with mobile drawer & collapsible desktop sidebar.
@@ -48,19 +57,49 @@ export default function AppShell() {
     mainRef.current?.scrollTo({ top: 0 });
   }, [pathname]);
 
-  const handleSignOut = async () => {
-    await signOut();
-    navigate('/login', { replace: true });
+  // Web push ("bus marked unavailable"). Already allowed → register quietly;
+  // not decided yet → offer an "Enable alerts" button (browsers only allow the
+  // permission prompt from a click). pushServices is loaded on demand.
+  const uid = user?.uid;
+  const [showEnableAlerts, setShowEnableAlerts] = useState(false);
+  useEffect(() => {
+    if (!uid || !PUSH_CONFIGURED) return undefined;
+    let cancelled = false;
+    const permission = Notification.permission;
+    if (permission === "granted") {
+      import("../utils/pushServices")
+        .then(({ enableWebPush }) => enableWebPush(uid))
+        .catch((error) => console.warn("Push registration failed:", error));
+    } else if (permission === "default") {
+      Promise.resolve().then(() => !cancelled && setShowEnableAlerts(true));
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
+
+  const handleEnableAlerts = async () => {
+    try {
+      const { enableWebPush } = await import("../utils/pushServices");
+      const result = await enableWebPush(uid, { prompt: true });
+      if (result !== "default") setShowEnableAlerts(false);
+    } catch (error) {
+      console.warn("Push registration failed:", error);
+    }
   };
 
-  const email = user?.email || '';
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/login", { replace: true });
+  };
+
+  const email = user?.email || "";
   const displayName =
     user?.displayName ||
-    (email ? email.split('@')[0].replace(/[._-]/g, ' ') : 'Operator');
+    (email ? email.split("@")[0].replace(/[._-]/g, " ") : "Operator");
 
   return (
     <div className="flex h-screen bg-[#f4f6fa] text-slate-800 font-sans overflow-hidden">
-
       {/* MOBILE BACKDROP OVERLAY */}
       {isSidebarOpen && (
         <div
@@ -186,10 +225,8 @@ export default function AppShell() {
 
       {/* MAIN CONTENT CANVAS */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-
         {/* TOP HEADER */}
         <header className="h-16 px-4 md:px-8 flex items-center justify-between gap-5 bg-[#f4f6fa] relative z-20 border-b border-slate-200/50 md:border-b-0">
-          
           {/* Hamburger Menu Toggle Button (Mobile only) */}
           <button
             onClick={() => setIsSidebarOpen(true)}
@@ -201,15 +238,32 @@ export default function AppShell() {
 
           {/* Right Side Header Items */}
           <div className="flex items-center gap-5 ml-auto">
+            {/* Push alerts for buses marked unavailable — until allowed or blocked */}
+            {showEnableAlerts && (
+              <button
+                type="button"
+                onClick={handleEnableAlerts}
+                title="Get a browser notification when a conductor marks a bus unavailable"
+                className="flex items-center gap-2 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3.5 py-2 rounded-xl transition-colors cursor-pointer"
+              >
+                <BellRing className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Enable alerts</span>
+              </button>
+            )}
+
             <NotificationBell />
 
             <div className="flex items-center gap-3 pl-3 border-l border-slate-300/60">
               <div className="text-right">
-                <p className="text-xs font-bold text-slate-900 leading-tight capitalize">{displayName}</p>
-                <p className="text-[10px] text-slate-500 font-medium">{email || 'Operations Manager'}</p>
+                <p className="text-xs font-bold text-slate-900 leading-tight capitalize">
+                  {displayName}
+                </p>
+                <p className="text-[10px] text-slate-500 font-medium">
+                  {email || "Operations Manager"}
+                </p>
               </div>
               <div className="w-9 h-9 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold border border-slate-200 shadow-sm uppercase">
-                {(displayName[0] || 'O')}
+                {displayName[0] || "O"}
               </div>
             </div>
           </div>

@@ -1,11 +1,13 @@
-// RTDB `unavailableBuses/{busNumber}` — buses taken out of service with
-// "Mark as Unavailable" in the NEX conductor app. Written only by the deployed
-// `markBusUnavailable` Cloud Function (clients can read, not write). Entry:
-// { busId, conductorId, conductorName, line, routeId, routeName,
-//   lat, lng (null if unknown), status: "unavailable", unavailableAt (ms),
-//   reportId, tripId, notifiedAt, notifiedCount, source? ("operator") }.
-// Kept until an operator returns the bus to service (clearUnavailableBus) or
-// 24 h pass (expireUnavailableBuses, hourly).
+// RTDB `unavailableBuses/{busNumber}` — buses taken out of service, by a
+// conductor ("Mark as Unavailable" in the NEX app → markBusUnavailable) or an
+// operator (Manage Bus → markBusUnavailableByOperator, `source: "operator"`).
+// Written only by Cloud Functions (clients can read, not write); the NEX
+// conductor map subscribes to the same node. Entry:
+// { busId, conductorId, line, routeId, routeName, lat, lng (null if unknown),
+//   status: "unavailable", unavailableAt (ms), reportId, tripId,
+//   notifiedAt (ms | null), notifiedCount, source?, markedBy? }.
+// No conductorName (every signed-in NEX user can read this node) — resolve
+// conductorId → name from `users`; older entries may still carry one.
 //
 // The notification bell (always loaded) uses this, so the RTDB and Functions
 // SDKs are imported on demand to keep them out of the shell's chunk.
@@ -49,25 +51,33 @@ export const subscribeToUnavailableBuses = (callback) => {
 // True when the entry has a usable map position.
 export const hasPosition = (bus) => Number.isFinite(bus?.lat) && Number.isFinite(bus?.lng);
 
-// "Return to service": the deployed clearUnavailableBus callable deletes the
-// entry, so conductors can start trips on the bus again and the NEX app lifts
-// its block. Operators can't write RTDB directly.
-export const returnBusToService = async (busId) => {
+// The operator can't write RTDB directly — both changes go through callables.
+const call = async (name, data, fallback) => {
   try {
     const [{ httpsCallable }, { functions }] = await Promise.all([
       import("firebase/functions"),
       import("../lib/functions"),
     ]);
-    const result = await httpsCallable(functions, "clearUnavailableBus")({ busId });
+    const result = await httpsCallable(functions, name)(data);
     return result.data;
   } catch (error) {
-    console.error("clearUnavailableBus failed:", error);
+    console.error(`${name} failed:`, error);
     const message =
       error?.code === "functions/unavailable" || error?.code === "functions/deadline-exceeded"
         ? "Couldn't reach the server. Check your connection and try again."
         : error?.message && !/^internal$/i.test(error.message)
           ? error.message
-          : "Couldn't return the bus to service.";
+          : fallback;
     throw new Error(message, { cause: error });
   }
 };
+
+// Manage Bus "Mark unavailable": takes a bus that isn't on a route out of
+// service (no new trips) until it's returned to service. No 24 h expiry.
+export const markBusUnavailable = (busId) =>
+  call("markBusUnavailableByOperator", { busId }, "Couldn't mark the bus unavailable.");
+
+// "Return to service" / "Mark available": removes the bus's unavailable entry.
+// Conductors can then start trips on it again.
+export const clearUnavailableBus = (busId) =>
+  call("clearUnavailableBus", { busId }, "Couldn't return the bus to service.");

@@ -11,7 +11,7 @@ import useRoutes from "../hooks/useRoutes";
 import useConductors from "../hooks/useConductors";
 import usePendingLostItemCount from "../hooks/usePendingLostItemCount";
 import useUnavailableBuses from "../hooks/useUnavailableBuses";
-import { hasPosition, returnBusToService } from "../utils/unavailableBuses";
+import { clearUnavailableBus, hasPosition } from "../utils/unavailableBuses";
 import { formatDateTime } from "../utils/format";
 
 export default function Dashboard() {
@@ -51,7 +51,9 @@ export default function Dashboard() {
       !unavailableIds.has(bus.busId) &&
       (lineRouteIds.has(bus.routeId) || lineConductorIds.has(bus.conductorId)),
   );
-  const conductorNames = new Map(conductors.map((c) => [c.id, c.name || c.email]));
+  const conductorNames = new Map(
+    conductors.map((c) => [c.id, c.name || c.email]),
+  );
 
   const { buses: lineFleet } = useBuses(busLine);
   const totalBusCount = lineFleet.length; // this line's registered buses
@@ -65,7 +67,7 @@ export default function Dashboard() {
   const handleReturnToService = async () => {
     setReturning((prev) => ({ ...prev, busy: true, error: null }));
     try {
-      await returnBusToService(returning.bus.busId);
+      await clearUnavailableBus(returning.bus.busId);
       if (focusedUnavailableId === returning.bus.busId) setFocusedUnavailableId(null);
       setReturning(null); // the live listener drops the entry
     } catch (err) {
@@ -126,7 +128,7 @@ export default function Dashboard() {
         })}
       </div>
 
-      {/* UNAVAILABLE BUSES — marked by a conductor; cleared by "Return to service" */}
+      {/* UNAVAILABLE BUSES — marked by a conductor or from Manage Bus; cleared by "Return to service" */}
       {unavailableBuses.length > 0 && (
         <div className="bg-red-50 border border-red-200 rounded-2xl p-5">
           <div className="flex items-center gap-3 mb-3">
@@ -140,7 +142,8 @@ export default function Dashboard() {
                   : `${unavailableBuses.length} buses marked unavailable`}
               </p>
               <p className="text-xs text-red-700/80">
-                Trips can't start on these buses until you return them to service.
+                Taken out of service by a conductor or from Manage Bus. Trips
+                can't start on these buses until you return them to service.
               </p>
             </div>
           </div>

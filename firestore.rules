@@ -303,7 +303,7 @@ service cloud.firestore {
 
     // Push (FCM) tokens: { tokens: { <token>: { platform, updatedAt } }, updatedAt }.
     // Each user writes only their own doc; nobody can read tokens from a
-    // client — only the Admin SDK (markBusInoperable) reads them to send pushes.
+    // client — only the Admin SDK (markBusUnavailable) reads them to send pushes.
     match /push_tokens/{userId} {
       allow read: if false;
       allow create, update: if signedIn()
