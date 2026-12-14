@@ -15,6 +15,7 @@ const ConfigureRoute = lazy(() => import("./(operator)/ConfigureRoute"));
 const PassengerFeedback = lazy(() => import("./(operator)/PassengerFeedback"));
 const LostItemReports = lazy(() => import("./(operator)/LostItemReports"));
 const EndOfTripReports = lazy(() => import("./(operator)/EndOfTripReports"));
+const FareGuide = lazy(() => import("./(operator)/FareGuide"));
 const AccountSettings = lazy(() => import("./(operator)/AccountSettings"));
 
 const protectedRoutes = [
@@ -25,6 +26,7 @@ const protectedRoutes = [
   // Not in the sidebar; opened from Manage Route (Add New Route / pencil).
   { path: "/manage-route/new", element: <ConfigureRoute /> },
   { path: "/manage-route/:routeId/edit", element: <ConfigureRoute /> },
+  { path: "/fare-guide", element: <FareGuide /> },
   { path: "/feedback", element: <PassengerFeedback /> },
   { path: "/lost-items", element: <LostItemReports /> },
   { path: "/end-reports", element: <EndOfTripReports /> },

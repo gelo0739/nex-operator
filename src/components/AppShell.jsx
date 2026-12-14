@@ -4,6 +4,7 @@ import {
   Bus,
   Users,
   Route as RouteIcon,
+  ReceiptText,
   MessageSquare,
   FileText,
   BarChart3,
@@ -13,7 +14,7 @@ import {
   Loader2,
   Menu,
   X,
-BellRing,
+  BellRing,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -23,37 +24,13 @@ import nexLogo from "../../assets/nex-logo-blue.png";
 
 const navItems = [
   { id: "dashboard", label: "Fleet Overview", icon: Map, path: "/dashboard" },
-  {
-    id: "conductors",
-    label: "Manage Conductors",
-    icon: Users,
-    path: "/manage-conductors",
-  },
+  { id: "conductors", label: "Manage Conductors", icon: Users, path: "/manage-conductors" },
   { id: "bus", label: "Manage Bus", icon: Bus, path: "/manage-bus" },
-  {
-    id: "route",
-    label: "Manage Route",
-    icon: RouteIcon,
-    path: "/manage-route",
-  },
-  {
-    id: "feedback",
-    label: "Passenger Feedback",
-    icon: MessageSquare,
-    path: "/feedback",
-  },
-  {
-    id: "lost-items",
-    label: "Lost Item Reports",
-    icon: FileText,
-    path: "/lost-items",
-  },
-  {
-    id: "end-reports",
-    label: "End of Trip Reports",
-    icon: BarChart3,
-    path: "/end-reports",
-  },
+  { id: "route", label: "Manage Route", icon: RouteIcon, path: "/manage-route" },
+  { id: "fare-guide", label: "Fare Guide", icon: ReceiptText, path: "/fare-guide" },
+  { id: "feedback", label: "Passenger Feedback", icon: MessageSquare, path: "/feedback" },
+  { id: "lost-items", label: "Lost Item Reports", icon: FileText, path: "/lost-items" },
+  { id: "end-reports", label: "End of Trip Reports", icon: BarChart3, path: "/end-reports" },
 ];
 
 // Web push needs a VAPID key (Firebase console → Cloud Messaging → Web Push
@@ -75,10 +52,9 @@ export default function AppShell() {
   const { pathname } = useLocation();
   const mainRef = useRef(null);
 
-  // Scroll canvas to top and close mobile drawer on route change
+  // Scroll canvas to top on route change (nav links close the mobile drawer themselves).
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0 });
-    setIsSidebarOpen(false);
   }, [pathname]);
 
   // Web push ("bus marked unavailable"). Already allowed → register quietly;

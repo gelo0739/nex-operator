@@ -339,6 +339,41 @@ service cloud.firestore {
              .hasOnly(['status', 'endReason', 'endedAt', 'boardingPoint', 'boardingAlong']);
     }
 
+    // Fare guides: fare chart photos for the NEX app's Fare Guide screen. Fares
+    // are public information and the app lists every doc (getDocs, no filter),
+    // so anyone can read. Shared across lines for now; each doc records the
+    // line of the operator who added it, and only that line's operators can
+    // change or delete it. `updatedAt` is the photo version (NEX re-downloads on change).
+    function validFareGuide(d) {
+      return d.keys().hasOnly(['title', 'description', 'effectiveDate', 'source', 'imageUrl', 'imagePath',
+                               'order', 'active', 'line', 'createdAt', 'createdBy', 'updatedAt',
+                               'editedAt', 'editedBy'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 120
+        && d.description is string && d.description.size() <= 500
+        && d.effectiveDate is string && d.effectiveDate.size() <= 60
+        && d.source in ['operator', 'ltfrb', 'government']
+        && d.imageUrl is string && d.imageUrl.matches('https://.+')
+        && d.imagePath is string && d.imagePath.matches('fare_guides/.+')
+        && d.order is number
+        && d.active is bool
+        && d.updatedAt is timestamp;
+    }
+
+    match /fareGuides/{guideId} {
+      allow read: if true;
+      allow create: if operatorOnLine(request.resource.data.line)
+        && validFareGuide(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if operatorOnLine(resource.data.line)
+        && validFareGuide(request.resource.data)
+        && request.resource.data.line == resource.data.line
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if operatorOnLine(resource.data.line);
+    }
+
     // No catch-all: any collection not matched above is denied by default.
   }
 }

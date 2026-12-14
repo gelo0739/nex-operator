@@ -170,7 +170,7 @@ export default function PassengerFeedback() {
   };
 
   return (
-    <MainLayout pageTitle="Passenger Feedback Management" pageSubtitle="Review ratings and comments from commuters on your routes.">
+    <MainLayout pageTitle="Passenger Feedback Management">
       {/* STAT CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-2xl">
         <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-6 flex flex-col items-center text-center">
@@ -214,7 +214,7 @@ export default function PassengerFeedback() {
       )}
 
       {/* RECENT FEEDBACK */}
-      <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-hidden mb-6">
+      <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-auto mb-6">
         <div className="flex items-center justify-between gap-3 px-5 py-4">
           <h3 className="text-lg font-bold text-slate-950">Recent Feedback</h3>
           <div className="flex items-center gap-2">

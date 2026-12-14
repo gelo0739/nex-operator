@@ -81,7 +81,6 @@ export default function ManageRoute() {
   return (
     <MainLayout
       pageTitle="Route Management"
-      pageSubtitle="Edit, and organize all active transit routes across the network."
       headerAction={addRouteButton}
     >
       {!busLine ? (

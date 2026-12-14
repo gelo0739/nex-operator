@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ChevronDown,
@@ -8,6 +9,7 @@ import {
   PackageSearch,
   RefreshCw,
   Route as RouteIcon,
+  X,
 } from 'lucide-react';
 import MainLayout from '../components/MainLayout';
 import LostItemStatusBadge from '../components/LostItemStatusBadge';
@@ -21,6 +23,7 @@ import {
   LOST_ITEM_STATUSES,
   fetchLostItemCount,
   fetchLostItemPage,
+  getLostItem,
   lostItemRef,
   lostItemStatus,
 } from '../utils/lostItems';
@@ -91,6 +94,54 @@ export default function LostItemReports() {
   const [reloadToken, setReloadToken] = useState(0);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
+
+  // Deep links from the notification bell: ?status=PENDING presets the filter,
+  // ?open=<id> opens that report. Applied once per URL, then cleared.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const search = searchParams.toString();
+  const [handledSearch, setHandledSearch] = useState(null);
+  const [openId, setOpenId] = useState(null);
+  const [openError, setOpenError] = useState(null);
+  if (search && search !== handledSearch) {
+    setHandledSearch(search);
+    const paramStatus = searchParams.get('status');
+    if (paramStatus && LOST_ITEM_STATUSES.some((s) => s.value === paramStatus)) {
+      setFilters({ ...EMPTY_FILTERS, status: paramStatus });
+      setPage(1);
+    }
+    const paramOpen = searchParams.get('open');
+    if (paramOpen) {
+      setOpenId(paramOpen);
+      setOpenError(null);
+    }
+  } else if (!search && handledSearch) {
+    setHandledSearch(null);
+  }
+  useEffect(() => {
+    if (search) setSearchParams({}, { replace: true });
+  }, [search, setSearchParams]);
+
+  useEffect(() => {
+    if (!openId || !busLine) return undefined;
+    let cancelled = false;
+    getLostItem(openId, busLine)
+      .then((report) => {
+        if (cancelled) return;
+        if (report) setSelected(report);
+        else setOpenError('That lost item report no longer exists.');
+        setOpenId(null);
+      })
+      .catch((error) => {
+        console.error('Failed to open lost item report:', error);
+        if (!cancelled) {
+          setOpenError('Couldn’t open that lost item report.');
+          setOpenId(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [openId, busLine]);
 
   const queryKey = JSON.stringify([busLine, filters, reloadToken]);
   const {
@@ -236,8 +287,8 @@ export default function LostItemReports() {
       </div>
 
       {/* TABLE */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-hidden mb-8">
-        <div className="overflow-x-auto max-h-[calc(100vh-400px)] p-4 space-y-3">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-x-auto mb-8">
+        <div className="overflow-x-auto max-h-[calc(100vh-400px)] p-4">
           <table className="w-full text-left table-fixed min-w-[720px]">
             <colgroup>
               <col className="w-[160px]" />
@@ -332,6 +383,15 @@ export default function LostItemReports() {
           onClose={() => setSelected(null)}
           onStatusSaved={(patch) => handleStatusSaved(selected.id, patch)}
         />
+      )}
+
+      {openError && (
+        <div className="fixed bottom-6 right-6 z-40 flex items-center gap-3 rounded-xl bg-slate-900 text-white text-xs font-medium px-4 py-3 shadow-lg">
+          {openError}
+          <button onClick={() => setOpenError(null)} aria-label="Dismiss" className="text-slate-300 hover:text-white cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       )}
     </MainLayout>
   );
