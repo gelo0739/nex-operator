@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BusFront, CalendarCheck, Clock, Flag, Gauge, Info, Mail, MapPinned, Route as RouteIcon, Timer, UserRound } from 'lucide-react';
+import { BusFront, CalendarCheck, CheckCircle2, Clock, Flag, Gauge, Info, Mail, MapPinned, Route as RouteIcon, Timer, Trash2, UserRound } from 'lucide-react';
 import Modal from './Modal';
 import TripMap from './TripMap';
 import {
@@ -36,9 +36,10 @@ function Row({ icon: Icon, label, children }) {
 /**
  * Full end-of-trip report: completion time, route, average speed, duration,
  * distance, bus and conductor. `conductorName` comes from the page's conductor
- * list; the email is looked up here.
+ * list; the email is looked up here. `onDelete` (optional) shows a Delete
+ * button; the caller confirms and deletes.
  */
-export default function TripReportModal({ trip, conductorName, onClose }) {
+export default function TripReportModal({ trip, conductorName, onClose, onDelete }) {
   const [conductor, setConductor] = useState({ loaded: false, profile: null });
 
   useEffect(() => {
@@ -91,6 +92,13 @@ export default function TripReportModal({ trip, conductorName, onClose }) {
           <Row icon={Clock} label="Started">
             {formatDateLong(trip.startTime)}
           </Row>
+          {/* NEX app Automatic End Trip: ended by itself after the bus stayed at
+              the route's destination; no endReason = ended by the conductor */}
+          <Row icon={CheckCircle2} label="Ended">
+            {trip.endReason === 'auto_destination'
+              ? 'Automatically, at the route’s destination'
+              : 'By the conductor'}
+          </Row>
           <Row icon={Flag} label="Route">
             {trip.route || <span className="text-slate-400">Not recorded</span>}
           </Row>
@@ -111,7 +119,18 @@ export default function TripReportModal({ trip, conductorName, onClose }) {
         <p className="text-[11px] text-slate-400 font-mono">Trip ID: {trip.id}</p>
       </div>
 
-      <div className="flex justify-end px-6 py-4 border-t border-slate-100">
+      <div className="flex items-center gap-3 px-6 py-4 border-t border-slate-100">
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            className="flex items-center gap-2 text-xs font-semibold text-red-600 px-5 py-2.5 bg-white hover:bg-red-50 rounded-xl border border-red-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Trash2 className="w-4 h-4" />
+            Delete
+          </button>
+        )}
+        <div className="flex-1" />
         <button
           type="button"
           onClick={onClose}

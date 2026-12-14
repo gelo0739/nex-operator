@@ -1,6 +1,7 @@
 import {
   collection,
   count,
+  deleteDoc,
   doc,
   getAggregateFromServer,
   getDoc,
@@ -15,6 +16,8 @@ import {
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { USERS_COLLECTION } from "../lib/collections";
+import { deleteEach } from "./bulk";
+import { deleteReportPhotos } from "./photos";
 
 export const LOST_ITEMS_COLLECTION = "lost_item_reports";
 export const MAX_LOST_ITEM_NOTE_LENGTH = 1000;
@@ -103,3 +106,13 @@ export const updateLostItemStatus = async (id, { status, note }, operator) => {
   const now = new Date();
   return { ...patch, resolvedAt: resolved ? now : null, statusUpdatedAt: now };
 };
+
+// Permanently deletes a report and its photos (photos first — the Storage
+// rule reads the doc to check the line). firestore.rules: operator on the line.
+export const deleteLostItem = async (report) => {
+  await deleteReportPhotos([report.photoPath, report.ticketPhotoPath]);
+  await deleteDoc(doc(db, LOST_ITEMS_COLLECTION, report.id));
+};
+
+// Bulk delete → { deleted: id[], failed: { id, error }[] }.
+export const deleteLostItems = (items) => deleteEach(items, deleteLostItem);

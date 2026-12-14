@@ -37,6 +37,7 @@ const ROUTES = "routes";
 const MINUTE_MS = 60 * 1000;
 const STALE_LIVE_ENTRY_MS = 10 * MINUTE_MS; // matches the takeover window in database.rules.json
 const ABANDONED_LIVE_ENTRY_MS = 30 * MINUTE_MS; // an "active" entry this old belongs to no running trip
+const COMPLETED_LIVE_ENTRY_MS = 5 * MINUTE_MS; // commuters stop showing a "completed" trip after 2 min
 const NOTIFY_CLAIM_MS = 2 * MINUTE_MS; // one sender at a time per report
 const UNAVAILABLE_EXPIRY_MS = 24 * 60 * MINUTE_MS;
 
@@ -155,10 +156,13 @@ export const markBusUnavailable = onCall({ region: REGION }, async (request) => 
   }
 
   // Only the conductor running this bus (or nobody, or a stale entry) may report it.
+  // A trip that ended automatically ("completed", kept a few minutes for
+  // commuters) is over — it doesn't hold the bus.
   const liveSnap = await rtdb.ref(`activeBuses/${busId}`).get();
   const live = liveSnap.val();
   if (
     live &&
+    live.status !== "completed" &&
     live.conductorId !== conductor.uid &&
     typeof live.lastUpdated === "number" &&
     live.lastUpdated >= now - STALE_LIVE_ENTRY_MS
@@ -310,10 +314,13 @@ export const clearUnavailableBus = onCall({ region: REGION }, async (request) =>
 
 // Hourly backstop: conductor reports expire after 24 h (operator-set entries
 // stay until returned to service), live entries left in status "unavailable"
-// (the app couldn't delete them) are removed after 10 min, and "active"
-// entries abandoned mid-trip (phone died / app killed — nothing else removes
-// them) after ABANDONED_LIVE_ENTRY_MS. A phone that comes back recreates its
-// entry with its next update. Readers already hide entries > 5 min stale.
+// (the app couldn't delete them) are removed after 10 min, entries of trips
+// that ended automatically (status "completed" — the NEX app leaves them for
+// commuters to see "Trip completed" for 2 min) after COMPLETED_LIVE_ENTRY_MS,
+// and "active" entries abandoned mid-trip (phone died / app killed — nothing
+// else removes them) after ABANDONED_LIVE_ENTRY_MS. A phone that comes back
+// recreates its entry with its next update. Readers already hide entries
+// > 5 min stale.
 export const expireUnavailableBuses = onSchedule(
   { schedule: "every 60 minutes", timeZone: "Asia/Manila", region: REGION },
   async () => {
@@ -334,6 +341,11 @@ export const expireUnavailableBuses = onSchedule(
       if (live?.status === "unavailable") {
         const at = live.unavailableAt ?? live.lastUpdated ?? 0;
         if (at < now - STALE_LIVE_ENTRY_MS) updates[`activeBuses/${busId}`] = null;
+        return;
+      }
+      if (live?.status === "completed") {
+        const at = live.endedAt ?? live.lastUpdated ?? 0;
+        if (at < now - COMPLETED_LIVE_ENTRY_MS) updates[`activeBuses/${busId}`] = null;
         return;
       }
       const lastUpdated = typeof live?.lastUpdated === "number" ? live.lastUpdated : 0;

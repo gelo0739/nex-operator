@@ -106,14 +106,16 @@ src/
     useFareGuides.js           # Firestore `fareGuides` (all lines — shared for now), sorted by order
     usePendingLostItemCount.js # live PENDING lost-item count on the line (Fleet Overview card)
     useLostItemChanges.js      # cheap "a report changed / arrived" signal (2 × limit-1 listeners)
-    useCursorPagination.js     # numbered pages over a Firestore cursor query (feedback, lost items)
+    useCursorPagination.js     # numbered pages over a Firestore cursor query (feedback, lost items); refetch() reloads the current page
+    useRowSelection.js         # table checkbox selection keyed by a reset key (filters/page) + headerProps for "select all"
     useGoogleMaps.js           # the ONE shared Maps loader (libraries: ["marker"]) + MAP_ID export
     useDrivingRoute.js         # debounced DirectionsService route for start → waypoints → end
   utils/                       # one-shot reads/writes and pure helpers
     format.js                  # toMillis, formatDateTime / DateTime24 / Date / Time24 / DateLong, formatDuration,
                                #   formatTravelTime, formatDistance, isIndexBuildingError, loadErrorMessage
     routes.js                  # routeLabel(route, fallback), shortRouteName(name, separator)
-    photos.js                  # resolvePhotoUrl(path, legacyUrl) — private Storage path or legacy URL
+    photos.js                  # resolvePhotoUrl(path, legacyUrl) — private Storage path or legacy URL; deleteReportPhotos(paths)
+    bulk.js                    # deleteEach(items, deleteOne) → { deleted, failed } (10 at a time), deleteFailureMessage
     activeBuses.js             # subscribeToActiveBuses (RTDB)
     unavailableBuses.js         # subscribeToUnavailableBuses (RTDB) + clearUnavailableBus callable ("Return to service")
     pushServices.js            # web push: enableWebPush (service worker + getToken → push_tokens/{uid}), disableWebPush
@@ -126,9 +128,9 @@ src/
     fareGuides.js              # FARE_GUIDE_SOURCES, prepareChartImage (resize), create/update/hide/reorder/delete
     directions.js              # fetchDrivingRoute (DirectionsService) + reverseGeocode (Geocoder)
     geo.js                     # haversineMeters, bestInsertIndex, parseHours/formatHours
-    feedback.js                # FEEDBACK_TAGS/STATUSES, feedbackCategories, fetchFeedbackPage/Stats/Trend, getFeedback, updateFeedbackReview
-    lostItems.js               # LOST_ITEM_STATUSES, fetchLostItemPage/Count, updateLostItemStatus, lostItemRef
-    trips.js                   # fetchTripPage/Stats, fetchAllTrips + buildTripsCsv/downloadCsv, tripRef, initials, shortName
+    feedback.js                # FEEDBACK_TAGS/STATUSES, feedbackCategories, fetchFeedbackPage/Stats/Trend, getFeedback, updateFeedbackReview, deleteFeedback(s)
+    lostItems.js               # LOST_ITEM_STATUSES, fetchLostItemPage/Count, updateLostItemStatus, lostItemRef, deleteLostItem(s)
+    trips.js                   # fetchTripPage/Stats, fetchAllTrips + buildTripsCsv/downloadCsv, tripRef, initials, shortName, deleteTrip(s)
   (operator)/                  # route-group folder for authenticated operator pages
     OperatorLogin.jsx          # login screen (outside the app shell)
     Dashboard.jsx              # "Fleet Overview" — live stat cards + FleetMap
@@ -148,6 +150,8 @@ src/
     NotificationBell.jsx       # header bell: unavailable buses + pending lost items + new feedback, preview popover, Clear
     Modal.jsx                  # reusable pop-up shell (Escape / backdrop to close)
     ConfirmDialog.jsx          # reusable destructive-action confirm
+    SelectCheckbox.jsx         # table row / header checkbox (indeterminate support)
+    SelectionBar.jsx           # "N selected · Clear · Delete selected" strip + last delete's error
     StatusPill.jsx             # pill with a dot, tones blue / amber / emerald / slate
     FeedbackStatusBadge.jsx    # New / Reviewed / Resolved (StatusPill)
     LostItemStatusBadge.jsx    # Pending / Item Found / Returned / Closed (StatusPill)
@@ -247,9 +251,9 @@ parent highlighted). To add a page, add one entry to `navItems` **and** register
 | Configure Route (return) | `/manage-route/new?returnOf=:id` | `(operator)/ConfigureRoute.jsx`   | reached only from the editor's "Save & Create Return Route" — source reversed, same stop names, saved as a new route |
 | Configure Route (edit)   | `/manage-route/:routeId/edit`    | `(operator)/ConfigureRoute.jsx`   | built — loads the route from Firestore |
 | Fare Guide               | `/fare-guide`                    | `(operator)/FareGuide.jsx`        | built — fare chart photos shown in the NEX app (Routes → Fare Guide): own rates / LTFRB matrix / government advisory; add, edit, replace photo, hide, reorder, delete |
-| Passenger Feedback       | `/feedback`                      | `(operator)/PassengerFeedback.jsx`| live — avg rating / total / 30-day trend (aggregation queries), status / route / category / date filters, cursor pagination, View Details with review (status + note); deep links `?status=new`, `?open=<id>` |
-| Lost Item Reports        | `/lost-items`                    | `(operator)/LostItemReports.jsx`  | live — Pending / Item Found / Returned / Closed cards (`count()`, follow the route filter, click to filter by status, kept live by `useLostItemChanges`), route / status filters, 5 per page, View Details with resolution (status + note); deep links `?status=PENDING`, `?open=<id>` |
-| End of Trip Reports      | `/end-reports`                   | `(operator)/EndOfTripReports.jsx` | live — total trips + average duration (aggregations), route / bus / conductor / date filters, infinite scroll, CSV export, full report with TripMap |
+| Passenger Feedback       | `/feedback`                      | `(operator)/PassengerFeedback.jsx`| live — avg rating / total / 30-day trend (aggregation queries), status / route / category / date filters, cursor pagination, View Details with review (status + note); delete (pop-up, or bulk via checkboxes on the page); deep links `?status=new`, `?open=<id>` |
+| Lost Item Reports        | `/lost-items`                    | `(operator)/LostItemReports.jsx`  | live — Pending / Item Found / Returned / Closed cards (`count()`, follow the route filter, click to filter by status, kept live by `useLostItemChanges`), route / status filters, 5 per page, View Details with resolution (status + note); delete (pop-up, or bulk via checkboxes on the page); deep links `?status=PENDING`, `?open=<id>` |
+| End of Trip Reports      | `/end-reports`                   | `(operator)/EndOfTripReports.jsx` | live — total trips + average duration (aggregations), route / bus / conductor / date filters, infinite scroll, CSV export, full report with TripMap; delete (pop-up, or bulk via checkboxes on the loaded rows) |
 | Account Settings         | `/settings`                      | `(operator)/AccountSettings.jsx`  | built — name, email, bus line, role; change password (current + new + confirm, ≥ 8 chars; re-authenticates first, other sessions signed out); sign out |
 | Operator Login           | `/login`                         | `(operator)/OperatorLogin.jsx`    | built; outside the app shell |
 
@@ -261,7 +265,7 @@ The visual style is fixed by the provided screenshots. New pages must match it �
 radii, spacing, typography. Copy patterns from existing pages (`ManageConductors.jsx`,
 `ManageRoute.jsx`, `ConfigureRoute.jsx`), and reuse the shared pieces before writing new ones:
 `StatusPill`, `FilterField` + `FILTER_CONTROL_CLASS`, `Pagination` + `useCursorPagination`,
-`DetailSection`, `PhotoTile`, `Modal`, `ConfirmDialog`.
+`DetailSection`, `PhotoTile`, `Modal`, `ConfirmDialog`, `SelectCheckbox` + `SelectionBar` + `useRowSelection`.
 
 The `frontend-design` skill (`.claude/skills/frontend-design`) is installed to raise UI quality
 (hierarchy, spacing, states, copy, accessibility) **within** this design system — it must never
@@ -333,7 +337,9 @@ Firestore:
 - `trips/{id}` — written by the NEX conductor app when a trip ends: `tripId`, `busId` (bus
   number), `busDocId` (verified against `buses`), `conductorId`, `routeId`, `route` (name), `line`,
   `startTime` / `endTime` / `arrivalTime` (Timestamps), `createdAt`, `status` (`completed`, or
-  `unavailable` when the trip was cut short by Mark as Unavailable),
+  `unavailable` when the trip was cut short by Mark as Unavailable), `endReason`
+  (`auto_destination` when the app's Automatic End Trip ended it at the route's destination;
+  absent = ended by the conductor — `TripReportModal` shows it as "Ended"),
   `durationSeconds` (int), `durationFormatted`, `totalDistanceKm`, `averageSpeedKmh`,
   `startLatitude/Longitude`, `endLatitude/Longitude`. Shown as `T-XXXXXX` (`tripRef()`).
 - `service_feedbacks/{id}` — written by the NEX commuter app: `rating` (int 1–5), `comment`
@@ -380,7 +386,10 @@ exact index to create; `loadErrorMessage` shows "indexes are still building").
 Realtime Database:
 - `activeBuses/{busNumber}` — `busId` (bus number), `conductorId` (uid), `routeId`, `routeName`,
   `lat`, `lng`, `speed` (km/h), `status` (`"active"`; briefly `"unavailable"` + `unavailableAt` just
-  before the NEX app removes a bus marked unavailable), `lastUpdated` (ms), `tripStartedAt` (ms).
+  before the NEX app removes a bus marked unavailable; `"completed"` + `endedAt` (ms) + `endReason:
+  "auto_destination"` for a few minutes after the app's Automatic End Trip ended the trip at the
+  route's destination — commuters see "Trip completed"), `autoEndTrip` (`true` while Automatic End
+  Trip is on for the trip; absent otherwise), `lastUpdated` (ms), `tripStartedAt` (ms).
   Written by the NEX conductor app (and bus-simulator). A bus counts as live only if
   `status == "active"` and `lastUpdated` is < 5 min old (`useLiveBuses`). There is no `line` field
   — pages scope live buses to the line by `routeId` ∈ line routes or `conductorId` ∈ line conductors.
@@ -427,8 +436,8 @@ Helpers: `isOperator()`, `callerProfile()`, `operatorOnLine(line)` (operator **a
   reporter or operator on the line; update = operator on the line, resolution fields only
   (`resolvedAt` a timestamp for RETURNED/CLOSED, null otherwise); delete = operator on the line.
 - `trips`: create = a conductor, own `conductorId`, own `line`, `status` `completed` | `unavailable`,
-  `busDocId` exists with the same `busNumber`, Timestamp times, `createdAt == request.time`, known
-  keys only; read = own conductor or operator on the line; no update; delete = operator on the line.
+  `busDocId` exists with the same `busNumber`, Timestamp times, `createdAt == request.time`,
+  `endReason` absent or `auto_destination`, known keys only; read = own conductor or operator on the line; no update; delete = operator on the line.
 - `push_tokens`: create/update/delete = own doc only (keys `tokens`, `updatedAt`; ≤ 20 tokens);
   read = never.
 - `arrivalWatches`: read = owner or operator on the watch's line; create/delete = never (server
@@ -441,8 +450,10 @@ Helpers: `isOperator()`, `callerProfile()`, `operatorOnLine(line)` (operator **a
 ### Realtime Database (`database.rules.json`, deployed)
 
 `activeBuses`: read = signed in; write = a **conductor** (`auth.token.role == "conductor"` custom
-claim) writing their own `conductorId`, or taking over an entry that's > 10 min stale; fields are
-validated and unknown children rejected; `status` is `active` or `unavailable` (+ `unavailableAt`).
+claim) writing their own `conductorId`, or taking over an entry that's > 10 min stale or in status
+`completed` (that trip is over); fields are validated and unknown children rejected; `status` is
+`active`, `unavailable` (+ `unavailableAt`) or `completed` (+ `endedAt`, `endReason:
+"auto_destination"`); `autoEndTrip` is a boolean.
 A `status: "active"` write is refused while `unavailableBuses/{busId}` exists (no trips on an
 unavailable bus). `unavailableBuses`: read = signed in; write = never (Admin SDK only). Tokens issued before the claim was set lack it — the NEX
 app and bus-simulator force-refresh the ID token at trip start and retry once on
@@ -459,6 +470,13 @@ app and bus-simulator force-refresh the ID token at trip start and retry once on
 - `lost_items/*`, `tickets/*` (flat, legacy) — no new uploads; read = operator. Old docs keep
   working through their token URLs.
 - Everything else denied.
+
+**Deleting reports** (feedback, lost items — dashboard delete / bulk delete): the client deletes the
+private photo paths **first** (`deleteReportPhotos`; not-found is ignored), then the Firestore doc —
+the repo's Storage delete rule `firestore.get`s the doc to check the line, so the doc must still
+exist. A photo error aborts that record (counted as failed, retryable). Legacy public-URL photos
+can't be deleted from the browser; `purgeOrphanPhotos` sweeps them after 366 days. Trips have no
+photos.
 
 ### Photo retention (`functions/photoRetention.js`)
 
@@ -524,7 +542,8 @@ operator's `line`.
 - `clearUnavailableBus({ busId })` — operator on the entry's line ("Return to service" / "Mark available"); also
   removes a leftover `activeBuses` entry in status `unavailable`.
 - `expireUnavailableBuses` — hourly: removes conductor-reported `unavailableBuses` entries older than 24 h,
-  `activeBuses` entries stuck in status `unavailable` for > 10 min, and `active` entries not updated for
+  `activeBuses` entries stuck in status `unavailable` for > 10 min, entries in status `completed` (Automatic
+  End Trip) more than 5 min after `endedAt` (`COMPLETED_LIVE_ENTRY_MS`), and `active` entries not updated for
   > 30 min (`ABANDONED_LIVE_ENTRY_MS` — a NEX phone that died or was killed mid-trip; it recreates its entry
   with its next update if it comes back).
 

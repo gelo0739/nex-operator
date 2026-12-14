@@ -8,11 +8,14 @@ import { useEffect, useState } from 'react';
  * `{ items, lastDoc }`. Results are keyed by the request that produced them, so
  * a late response for an old query can never overwrite a newer one.
  *
- * Returns `{ items, loading, error, knownPages, patchItem }` — `knownPages` is
+ * Returns `{ items, loading, error, knownPages, patchItem, refetch }` — `knownPages` is
  * how many pages have a known start cursor (visited pages + the next one).
+ * `refetch()` reloads the current page (e.g. after deleting rows on it) and
+ * forgets the cursors after it; earlier pages keep theirs.
  */
 export default function useCursorPagination({ enabled, queryKey, page, pageSize, fetchPage, label }) {
-  const pageKey = `${queryKey}|${page}`;
+  const [nonce, setNonce] = useState(0);
+  const pageKey = `${queryKey}|${page}|${nonce}`;
 
   // cursors[i] = last doc of page i (page i + 1 starts after it); [0] = null.
   const [cursorState, setCursorState] = useState({ key: null, list: [null] });
@@ -57,5 +60,9 @@ export default function useCursorPagination({ enabled, queryKey, page, pageSize,
     error: loading ? null : pageState.error,
     knownPages: cursors.length,
     patchItem,
+    refetch: () => {
+      setCursorState((prev) => (prev.key === queryKey ? { key: queryKey, list: prev.list.slice(0, page) } : prev));
+      setNonce((n) => n + 1);
+    },
   };
 }

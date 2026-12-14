@@ -15,18 +15,24 @@ import MainLayout from '../components/MainLayout';
 import LostItemStatusBadge from '../components/LostItemStatusBadge';
 import LostItemDetailsModal from '../components/LostItemDetailsModal';
 import Pagination from '../components/Pagination';
+import ConfirmDialog from '../components/ConfirmDialog';
+import SelectCheckbox from '../components/SelectCheckbox';
+import SelectionBar from '../components/SelectionBar';
 import { useAuth } from '../context/AuthContext';
 import useRoutes from '../hooks/useRoutes';
 import useLostItemChanges from '../hooks/useLostItemChanges';
 import useCursorPagination from '../hooks/useCursorPagination';
+import useRowSelection from '../hooks/useRowSelection';
 import {
   LOST_ITEM_STATUSES,
+  deleteLostItems,
   fetchLostItemCount,
   fetchLostItemPage,
   getLostItem,
   lostItemRef,
   lostItemStatus,
 } from '../utils/lostItems';
+import { deleteFailureMessage } from '../utils/bulk';
 import { formatDateTime24, loadErrorMessage } from '../utils/format';
 import { routeLabel, shortRouteName } from '../utils/routes';
 
@@ -150,6 +156,7 @@ export default function LostItemReports() {
     error: pageError,
     knownPages,
     patchItem,
+    refetch,
   } = useCursorPagination({
     enabled: Boolean(busLine),
     queryKey,
@@ -225,6 +232,44 @@ export default function LostItemReports() {
     setRecount((n) => n + 1);
   };
 
+  // ---- delete: bulk (checkboxes) or one report from its pop-up -----------------
+  const selection = useRowSelection(`${queryKey}|${page}`);
+  const selectedItems = items.filter((r) => selection.isSelected(r.id));
+  // { items, fromModal, busy } — fromModal: the report whose pop-up asked, reopened on Cancel.
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
+
+  const askDelete = (targets, fromModal = null) => {
+    setDeleteError(null);
+    setSelected(null);
+    setConfirmDelete({ items: targets, fromModal, busy: false });
+  };
+
+  const cancelDelete = () => {
+    if (confirmDelete?.busy) return;
+    if (confirmDelete?.fromModal) setSelected(confirmDelete.fromModal);
+    setConfirmDelete(null);
+  };
+
+  const runDelete = async () => {
+    const targets = confirmDelete.items;
+    setConfirmDelete((prev) => ({ ...prev, busy: true }));
+    const result = await deleteLostItems(targets);
+    setConfirmDelete(null);
+    selection.remove(result.deleted);
+    setDeleteError(deleteFailureMessage(result, 'report'));
+    if (result.deleted.length > 0) {
+      // Emptied this page → step back one; otherwise reload it in place.
+      const deletedHere = items.filter((r) => result.deleted.includes(r.id)).length;
+      if (page > 1 && deletedHere === items.length) setPage((p) => p - 1);
+      refetch();
+      setRecount((n) => n + 1);
+    }
+  };
+
+  const deleteCount = confirmDelete?.items.length ?? 0;
+  const deletingOpen = confirmDelete?.items.some((r) => !['RETURNED', 'CLOSED'].includes(lostItemStatus(r)));
+
   return (
     <MainLayout pageTitle="Lost Item Management" pageSubtitle="Track, manage and resolve lost property across all fleet routes.">
       {/* STAT CARDS — click to filter by status */}
@@ -286,11 +331,21 @@ export default function LostItemReports() {
         </button>
       </div>
 
+      <SelectionBar
+        count={selection.count}
+        noun="report"
+        onClear={selection.clear}
+        onDelete={() => askDelete(selectedItems)}
+        error={deleteError}
+        onDismissError={() => setDeleteError(null)}
+      />
+
       {/* TABLE */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200/60 overflow-x-auto mb-8">
         <div className="overflow-x-auto max-h-[calc(100vh-400px)] p-4">
-          <table className="w-full text-left table-fixed min-w-[720px]">
+          <table className="w-full text-left table-fixed min-w-[760px]">
             <colgroup>
+              <col className="w-[48px]" />
               <col className="w-[160px]" />
               <col />
               <col className="w-[200px]" />
@@ -298,6 +353,9 @@ export default function LostItemReports() {
             </colgroup>
             <thead className="bg-[#eef1fb] border-b border-slate-200/70">
               <tr className="text-[11px] text-slate-500 uppercase font-semibold tracking-wider">
+                <th className="pl-5 pr-1 py-3.5">
+                  <SelectCheckbox {...selection.headerProps(items.map((r) => r.id))} label="Select all reports on this page" />
+                </th>
                 <th className="px-5 py-3.5">Date Reported</th>
                 <th className="px-5 py-3.5">Item ID &amp; Description</th>
                 <th className="px-5 py-3.5">Trip / Route</th>
@@ -306,7 +364,19 @@ export default function LostItemReports() {
             </thead>
             <tbody>
               {items.map((report) => (
-                <tr key={report.id} className="border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition-colors">
+                <tr
+                  key={report.id}
+                  className={`border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition-colors ${
+                    selection.isSelected(report.id) ? 'bg-blue-50/40' : ''
+                  }`}
+                >
+                  <td className="pl-5 pr-1 py-5">
+                    <SelectCheckbox
+                      checked={selection.isSelected(report.id)}
+                      onChange={() => selection.toggle(report.id)}
+                      label={`Select report ${lostItemRef(report.id)}`}
+                    />
+                  </td>
                   <td className="px-5 py-5 text-sm text-slate-900 whitespace-nowrap">{formatDateTime24(report.createdAt)}</td>
                   <td className="px-5 py-5">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -334,7 +404,7 @@ export default function LostItemReports() {
 
               {items.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-5 py-14 text-center">
+                  <td colSpan={5} className="px-5 py-14 text-center">
                     {pageLoading ? (
                       <p className="text-sm text-slate-500">Loading reports…</p>
                     ) : pageError ? (
@@ -382,6 +452,21 @@ export default function LostItemReports() {
           report={selected}
           onClose={() => setSelected(null)}
           onStatusSaved={(patch) => handleStatusSaved(selected.id, patch)}
+          onDelete={() => askDelete([selected], selected)}
+        />
+      )}
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={deleteCount === 1 ? `Delete report #${lostItemRef(confirmDelete.items[0].id)}?` : `Delete ${deleteCount} lost item reports?`}
+          message={`${deleteCount === 1 ? 'The report and its photos are' : 'These reports and their photos are'} permanently removed.${
+            deletingOpen
+              ? ` ${deleteCount === 1 ? 'It’s' : 'Some are'} still open — the reporter won’t be able to follow ${deleteCount === 1 ? 'it' : 'them'} up in the NEX app.`
+              : ''
+          } This can’t be undone.`}
+          confirmLabel={confirmDelete.busy ? 'Deleting…' : deleteCount === 1 ? 'Delete Report' : `Delete ${deleteCount} Reports`}
+          onConfirm={confirmDelete.busy ? () => {} : runDelete}
+          onCancel={cancelDelete}
         />
       )}
 

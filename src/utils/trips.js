@@ -3,6 +3,7 @@ import {
   average,
   collection,
   count,
+  deleteDoc,
   doc,
   getAggregateFromServer,
   getDoc,
@@ -16,6 +17,7 @@ import {
 import { db } from "../lib/firebase";
 import { USERS_COLLECTION } from "../lib/collections";
 import { formatDuration, toMillis } from "./format";
+import { deleteEach } from "./bulk";
 
 // Completed trips, written by the NEX conductor app when a trip ends
 // (buildTripObject → saveCompletedTrip). Times are Firestore Timestamps.
@@ -168,3 +170,9 @@ export const downloadCsv = (text, filename) => {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
+
+// Permanently deletes a trip report (firestore.rules: operator on the line).
+export const deleteTrip = (trip) => deleteDoc(doc(db, TRIPS_COLLECTION, trip.id));
+
+// Bulk delete → { deleted: id[], failed: { id, error }[] }.
+export const deleteTrips = (items) => deleteEach(items, deleteTrip);
