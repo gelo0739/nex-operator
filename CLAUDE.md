@@ -333,7 +333,9 @@ Firestore:
 - `trips/{id}` — written by the NEX conductor app when a trip ends: `tripId`, `busId` (bus
   number), `busDocId` (verified against `buses`), `conductorId`, `routeId`, `route` (name), `line`,
   `startTime` / `endTime` / `arrivalTime` (Timestamps), `createdAt`, `status` (`completed`, or
-  `unavailable` when the trip was cut short by Mark as Unavailable),
+  `unavailable` when the trip was cut short by Mark as Unavailable), `endReason`
+  (`auto_destination` when the app's Automatic End Trip ended it at the route's destination;
+  absent = ended by the conductor — `TripReportModal` shows it as "Ended"),
   `durationSeconds` (int), `durationFormatted`, `totalDistanceKm`, `averageSpeedKmh`,
   `startLatitude/Longitude`, `endLatitude/Longitude`. Shown as `T-XXXXXX` (`tripRef()`).
 - `service_feedbacks/{id}` — written by the NEX commuter app: `rating` (int 1–5), `comment`
@@ -380,7 +382,10 @@ exact index to create; `loadErrorMessage` shows "indexes are still building").
 Realtime Database:
 - `activeBuses/{busNumber}` — `busId` (bus number), `conductorId` (uid), `routeId`, `routeName`,
   `lat`, `lng`, `speed` (km/h), `status` (`"active"`; briefly `"unavailable"` + `unavailableAt` just
-  before the NEX app removes a bus marked unavailable), `lastUpdated` (ms), `tripStartedAt` (ms).
+  before the NEX app removes a bus marked unavailable; `"completed"` + `endedAt` (ms) + `endReason:
+  "auto_destination"` for a few minutes after the app's Automatic End Trip ended the trip at the
+  route's destination — commuters see "Trip completed"), `autoEndTrip` (`true` while Automatic End
+  Trip is on for the trip; absent otherwise), `lastUpdated` (ms), `tripStartedAt` (ms).
   Written by the NEX conductor app (and bus-simulator). A bus counts as live only if
   `status == "active"` and `lastUpdated` is < 5 min old (`useLiveBuses`). There is no `line` field
   — pages scope live buses to the line by `routeId` ∈ line routes or `conductorId` ∈ line conductors.
@@ -427,8 +432,8 @@ Helpers: `isOperator()`, `callerProfile()`, `operatorOnLine(line)` (operator **a
   reporter or operator on the line; update = operator on the line, resolution fields only
   (`resolvedAt` a timestamp for RETURNED/CLOSED, null otherwise); delete = operator on the line.
 - `trips`: create = a conductor, own `conductorId`, own `line`, `status` `completed` | `unavailable`,
-  `busDocId` exists with the same `busNumber`, Timestamp times, `createdAt == request.time`, known
-  keys only; read = own conductor or operator on the line; no update; delete = operator on the line.
+  `busDocId` exists with the same `busNumber`, Timestamp times, `createdAt == request.time`,
+  `endReason` absent or `auto_destination`, known keys only; read = own conductor or operator on the line; no update; delete = operator on the line.
 - `push_tokens`: create/update/delete = own doc only (keys `tokens`, `updatedAt`; ≤ 20 tokens);
   read = never.
 - `arrivalWatches`: read = owner or operator on the watch's line; create/delete = never (server
@@ -441,8 +446,10 @@ Helpers: `isOperator()`, `callerProfile()`, `operatorOnLine(line)` (operator **a
 ### Realtime Database (`database.rules.json`, deployed)
 
 `activeBuses`: read = signed in; write = a **conductor** (`auth.token.role == "conductor"` custom
-claim) writing their own `conductorId`, or taking over an entry that's > 10 min stale; fields are
-validated and unknown children rejected; `status` is `active` or `unavailable` (+ `unavailableAt`).
+claim) writing their own `conductorId`, or taking over an entry that's > 10 min stale or in status
+`completed` (that trip is over); fields are validated and unknown children rejected; `status` is
+`active`, `unavailable` (+ `unavailableAt`) or `completed` (+ `endedAt`, `endReason:
+"auto_destination"`); `autoEndTrip` is a boolean.
 A `status: "active"` write is refused while `unavailableBuses/{busId}` exists (no trips on an
 unavailable bus). `unavailableBuses`: read = signed in; write = never (Admin SDK only). Tokens issued before the claim was set lack it — the NEX
 app and bus-simulator force-refresh the ID token at trip start and retry once on
@@ -524,7 +531,8 @@ operator's `line`.
 - `clearUnavailableBus({ busId })` — operator on the entry's line ("Return to service" / "Mark available"); also
   removes a leftover `activeBuses` entry in status `unavailable`.
 - `expireUnavailableBuses` — hourly: removes conductor-reported `unavailableBuses` entries older than 24 h,
-  `activeBuses` entries stuck in status `unavailable` for > 10 min, and `active` entries not updated for
+  `activeBuses` entries stuck in status `unavailable` for > 10 min, entries in status `completed` (Automatic
+  End Trip) more than 5 min after `endedAt` (`COMPLETED_LIVE_ENTRY_MS`), and `active` entries not updated for
   > 30 min (`ABANDONED_LIVE_ENTRY_MS` — a NEX phone that died or was killed mid-trip; it recreates its entry
   with its next update if it comes back).
 

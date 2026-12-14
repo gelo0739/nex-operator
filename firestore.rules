@@ -263,9 +263,13 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.durationSeconds is int
         && request.resource.data.durationSeconds >= 0
+        // Automatic End Trip: 'auto_destination' when the app ended the trip
+        // at the route's destination; absent when the conductor ended it.
+        && (!('endReason' in request.resource.data)
+            || request.resource.data.endReason == 'auto_destination')
         && request.resource.data.keys().hasOnly([
              'tripId', 'busId', 'busDocId', 'conductorId', 'routeId', 'route', 'line',
-             'startTime', 'endTime', 'arrivalTime', 'createdAt', 'status',
+             'startTime', 'endTime', 'arrivalTime', 'createdAt', 'status', 'endReason',
              'durationSeconds', 'durationFormatted', 'totalDistanceKm', 'averageSpeedKmh',
              'startLatitude', 'startLongitude', 'endLatitude', 'endLongitude']);
       allow read: if operatorOnLine(resource.data.line)

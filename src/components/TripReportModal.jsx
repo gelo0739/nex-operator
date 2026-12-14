@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BusFront, CalendarCheck, Clock, Flag, Gauge, Info, Mail, MapPinned, Route as RouteIcon, Timer, UserRound } from 'lucide-react';
+import { BusFront, CalendarCheck, CheckCircle2, Clock, Flag, Gauge, Info, Mail, MapPinned, Route as RouteIcon, Timer, UserRound } from 'lucide-react';
 import Modal from './Modal';
 import TripMap from './TripMap';
 import {
@@ -90,6 +90,13 @@ export default function TripReportModal({ trip, conductorName, onClose }) {
           </Row>
           <Row icon={Clock} label="Started">
             {formatDateLong(trip.startTime)}
+          </Row>
+          {/* NEX app Automatic End Trip: ended by itself after the bus stayed at
+              the route's destination; no endReason = ended by the conductor */}
+          <Row icon={CheckCircle2} label="Ended">
+            {trip.endReason === 'auto_destination'
+              ? 'Automatically, at the route’s destination'
+              : 'By the conductor'}
           </Row>
           <Row icon={Flag} label="Route">
             {trip.route || <span className="text-slate-400">Not recorded</span>}

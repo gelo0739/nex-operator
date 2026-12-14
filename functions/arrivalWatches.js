@@ -374,9 +374,11 @@ export const onBusLocationWritten = onValueWritten(
     const now = Date.now();
     const items = [];
 
-    // trip ended / taken out of service: every watch on this bus ends
-    if (!live || live.status === "unavailable") {
-      const reason = live ? "unavailable" : "trip_ended";
+    // trip ended / taken out of service: every watch on this bus ends. A
+    // trip ended automatically at its destination (NEX app Automatic End
+    // Trip) keeps its entry for a while in status "completed" — ended too.
+    if (!live || live.status === "unavailable" || live.status === "completed") {
+      const reason = live?.status === "unavailable" ? "unavailable" : "trip_ended";
       for (const doc of snapshot.docs) {
         items.push({
           ref: doc.ref,
