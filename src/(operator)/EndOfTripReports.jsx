@@ -2,14 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, BusFront, Download, ListFilter, Loader2, MapPinned, RefreshCw, Timer, X } from 'lucide-react';
 import MainLayout from '../components/MainLayout';
 import TripReportModal from '../components/TripReportModal';
+import ConfirmDialog from '../components/ConfirmDialog';
+import SelectCheckbox from '../components/SelectCheckbox';
+import SelectionBar from '../components/SelectionBar';
 import FilterField, { FILTER_CONTROL_CLASS } from '../components/FilterField';
 import { useAuth } from '../context/AuthContext';
 import useRoutes from '../hooks/useRoutes';
 import useConductors from '../hooks/useConductors';
 import useBuses from '../hooks/useBuses';
+import useRowSelection from '../hooks/useRowSelection';
 import {
   EXPORT_MAX_TRIPS,
   buildTripsCsv,
+  deleteTrips,
   downloadCsv,
   fetchAllTrips,
   fetchTripPage,
@@ -18,6 +23,7 @@ import {
   shortName,
   tripRef,
 } from '../utils/trips';
+import { deleteFailureMessage } from '../utils/bulk';
 import { formatDate, formatDuration, formatTime24, loadErrorMessage } from '../utils/format';
 import { routeLabel, shortRouteName } from '../utils/routes';
 
@@ -83,6 +89,8 @@ export default function EndOfTripReports() {
   };
 
   // ---- stats (server-side count + average) -----------------------------------
+  // `statsVersion` re-runs them after a delete without blanking the numbers.
+  const [statsVersion, setStatsVersion] = useState(0);
   const [statsState, setStatsState] = useState({ key: null, data: null, error: null });
   useEffect(() => {
     if (!busLine) return undefined;
@@ -96,7 +104,7 @@ export default function EndOfTripReports() {
     return () => {
       cancelled = true;
     };
-  }, [busLine, queryKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busLine, queryKey, statsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- derived view state ----------------------------------------------------
   const listLoading = listState.key !== queryKey;
@@ -136,6 +144,48 @@ export default function EndOfTripReports() {
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [canLoadMore, loadingMore, items.length]);
+
+  // ---- delete: bulk (checkboxes over the loaded rows) or one from its pop-up ----
+  const selection = useRowSelection(queryKey);
+  const selectedItems = items.filter((t) => selection.isSelected(t.id));
+  // { items, fromModal, busy } — fromModal: the trip whose pop-up asked, reopened on Cancel.
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
+
+  const askDelete = (targets, fromModal = null) => {
+    setDeleteError(null);
+    setSelected(null);
+    setConfirmDelete({ items: targets, fromModal, busy: false });
+  };
+
+  const cancelDelete = () => {
+    if (confirmDelete?.busy) return;
+    if (confirmDelete?.fromModal) setSelected(confirmDelete.fromModal);
+    setConfirmDelete(null);
+  };
+
+  const runDelete = async () => {
+    const targets = confirmDelete.items;
+    const requestKey = queryKey;
+    setConfirmDelete((prev) => ({ ...prev, busy: true }));
+    const result = await deleteTrips(targets);
+    setConfirmDelete(null);
+    selection.remove(result.deleted);
+    setDeleteError(deleteFailureMessage(result, 'trip report'));
+    if (result.deleted.length > 0) {
+      const gone = new Set(result.deleted);
+      if (items.every((t) => gone.has(t.id))) {
+        // Every loaded row went — start over so the next trips (if any) show.
+        refresh();
+      } else {
+        // Drop the rows in place (keeps the scroll position and loaded batches).
+        setListState((prev) => (prev.key === requestKey ? { ...prev, items: prev.items.filter((t) => !gone.has(t.id)) } : prev));
+        setStatsVersion((v) => v + 1);
+      }
+    }
+  };
+
+  const deleteCount = confirmDelete?.items.length ?? 0;
 
   // ---- CSV export ---------------------------------------------------------------
   const [exporting, setExporting] = useState(null); // null | number of trips fetched so far
@@ -198,6 +248,15 @@ export default function EndOfTripReports() {
         </div>
       </div>
       {activeFilterCount > 0 && <p className="-mt-3 text-xs text-slate-500">Totals reflect the active filters.</p>}
+
+      <SelectionBar
+        count={selection.count}
+        noun="trip report"
+        onClear={selection.clear}
+        onDelete={() => askDelete(selectedItems)}
+        error={deleteError}
+        onDismissError={() => setDeleteError(null)}
+      />
 
       {/* RECENT REPORTS CARD */}
       <div className="bg-white rounded-3xl border border-slate-200/60 shadow-sm overflow-hidden flex flex-col mb-8">
@@ -303,8 +362,9 @@ export default function EndOfTripReports() {
           ref={scrollRef}
           className="overflow-auto overscroll-contain max-h-[max(360px,calc(100vh-440px))]"
         >
-          <table className="w-full text-left table-fixed min-w-[820px]">
+          <table className="w-full text-left table-fixed min-w-[860px]">
             <colgroup>
+              <col className="w-[52px]" />
               <col className="w-[150px]" />
               <col className="w-[120px]" />
               <col />
@@ -314,7 +374,10 @@ export default function EndOfTripReports() {
             </colgroup>
             <thead className="sticky top-0 z-10 bg-[#eef1fb] shadow-[0_1px_0_0_rgb(226_232_240)]">
               <tr className="text-[11px] text-slate-500 uppercase font-semibold tracking-wider">
-                <th className="px-6 py-3 bg-[#eef1fb]">Date / Time</th>
+                <th className="pl-6 pr-1 py-3 bg-[#eef1fb]">
+                  <SelectCheckbox {...selection.headerProps(items.map((t) => t.id))} label="Select all loaded trips" />
+                </th>
+                <th className="px-4 py-3 bg-[#eef1fb]">Date / Time</th>
                 <th className="px-4 py-3 bg-[#eef1fb]">Trip ID</th>
                 <th className="px-4 py-3 bg-[#eef1fb]">Route</th>
                 <th className="px-4 py-3 bg-[#eef1fb]">Bus #</th>
@@ -326,8 +389,20 @@ export default function EndOfTripReports() {
               {items.map((trip) => {
                 const name = conductorNames.get(trip.conductorId);
                 return (
-                  <tr key={trip.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4">
+                  <tr
+                    key={trip.id}
+                    className={`border-b border-slate-100 hover:bg-slate-50 transition-colors ${
+                      selection.isSelected(trip.id) ? 'bg-blue-50/40' : ''
+                    }`}
+                  >
+                    <td className="pl-6 pr-1 py-4">
+                      <SelectCheckbox
+                        checked={selection.isSelected(trip.id)}
+                        onChange={() => selection.toggle(trip.id)}
+                        label={`Select trip ${tripRef(trip.id)}`}
+                      />
+                    </td>
+                    <td className="px-4 py-4">
                       <p className="text-sm text-slate-900">{formatDate(trip.endTime)}</p>
                       <p className="text-[11px] text-slate-500">{formatTime24(trip.endTime)}</p>
                     </td>
@@ -357,7 +432,7 @@ export default function EndOfTripReports() {
 
               {items.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-6 py-14 text-center">
+                  <td colSpan={7} className="px-6 py-14 text-center">
                     {listLoading ? (
                       <p className="text-sm text-slate-500">Loading trips…</p>
                     ) : listError ? (
@@ -422,6 +497,17 @@ export default function EndOfTripReports() {
           trip={selected}
           conductorName={conductorNames.get(selected.conductorId)}
           onClose={() => setSelected(null)}
+          onDelete={() => askDelete([selected], selected)}
+        />
+      )}
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={deleteCount === 1 ? `Delete trip ${tripRef(confirmDelete.items[0].id)}?` : `Delete ${deleteCount} trip reports?`}
+          message={`${deleteCount === 1 ? 'The report is' : 'These reports are'} permanently removed from totals, averages and CSV exports. This can’t be undone.`}
+          confirmLabel={confirmDelete.busy ? 'Deleting…' : deleteCount === 1 ? 'Delete Trip' : `Delete ${deleteCount} Trips`}
+          onConfirm={confirmDelete.busy ? () => {} : runDelete}
+          onCancel={cancelDelete}
         />
       )}
     </MainLayout>

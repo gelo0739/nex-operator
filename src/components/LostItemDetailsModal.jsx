@@ -9,6 +9,7 @@ import {
   Phone,
   Route as RouteIcon,
   Tag,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import Modal from './Modal';
@@ -39,9 +40,10 @@ function InfoRow({ icon: Icon, children }) {
 /**
  * Full lost-item report (item + contact details, private photos) and the
  * operator's resolution: status + note. `onStatusSaved(patch)` lets the caller
- * update its copy of the row without refetching.
+ * update its copy of the row without refetching. `onDelete` (optional) shows a
+ * Delete button; the caller confirms and deletes.
  */
-export default function LostItemDetailsModal({ report, onClose, onStatusSaved }) {
+export default function LostItemDetailsModal({ report, onClose, onStatusSaved, onDelete }) {
   const { user } = useAuth();
   const [status, setStatus] = useState(lostItemStatus(report));
   const [note, setNote] = useState(report.operatorNote ?? '');
@@ -206,8 +208,20 @@ export default function LostItemDetailsModal({ report, onClose, onStatusSaved })
 
         {/* PINNED FOOTER: Action buttons stay fixed at the bottom */}
         <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50/50 shrink-0">
+          {onDelete && (
+            <button
+              type="button"
+              onClick={onDelete}
+              disabled={saving}
+              className="flex items-center gap-2 text-xs font-semibold text-red-600 px-5 py-2.5 bg-white hover:bg-red-50 rounded-xl border border-red-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <Trash2 className="w-4 h-4" />
+              Delete
+            </button>
+          )}
+          <div className="flex-1" />
           {savedAt && !dirty && (
-            <span className="mr-auto flex items-center gap-1 text-xs font-semibold text-emerald-700">
+            <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
               <Check className="w-4 h-4" />
               Status saved
             </span>

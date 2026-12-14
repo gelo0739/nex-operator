@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Check, Copy, Loader2, MessageSquare, Route as RouteIcon, UserRound } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Loader2, MessageSquare, Route as RouteIcon, Trash2, UserRound } from 'lucide-react';
 import Modal from './Modal';
 import DetailSection from './DetailSection';
 import PhotoTile from './PhotoTile';
@@ -20,9 +20,10 @@ import { formatDateLong, formatDateTime } from '../utils/format';
 /**
  * Full review of one passenger feedback, including the private ticket photo,
  * plus the operator's review (status + note). `onReviewSaved(patch)` lets the
- * caller update its copy of the row without refetching.
+ * caller update its copy of the row without refetching. `onDelete` (optional)
+ * shows a Delete button; the caller confirms and deletes.
  */
-export default function FeedbackDetailsModal({ feedback, onClose, onReviewSaved }) {
+export default function FeedbackDetailsModal({ feedback, onClose, onReviewSaved, onDelete }) {
   const { user } = useAuth();
   const [reviewStatus, setReviewStatus] = useState(feedbackStatus(feedback));
   const [note, setNote] = useState(feedback.operatorNote ?? '');
@@ -209,8 +210,20 @@ export default function FeedbackDetailsModal({ feedback, onClose, onReviewSaved 
       </div>
 
       <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100">
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            disabled={saving}
+            className="flex items-center gap-2 text-xs font-semibold text-red-600 px-5 py-2.5 bg-white hover:bg-red-50 rounded-xl border border-red-200 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Trash2 className="w-4 h-4" />
+            Delete
+          </button>
+        )}
+        <div className="flex-1" />
         {savedAt && !reviewDirty && (
-          <span className="mr-auto flex items-center gap-1 text-xs font-semibold text-emerald-700">
+          <span className="flex items-center gap-1 text-xs font-semibold text-emerald-700">
             <Check className="w-4 h-4" />
             Review saved
           </span>

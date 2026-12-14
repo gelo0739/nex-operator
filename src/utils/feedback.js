@@ -3,6 +3,7 @@ import {
   average,
   collection,
   count,
+  deleteDoc,
   doc,
   getAggregateFromServer,
   getDoc,
@@ -17,6 +18,8 @@ import {
 } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { USERS_COLLECTION } from "../lib/collections";
+import { deleteEach } from "./bulk";
+import { deleteReportPhotos } from "./photos";
 
 export const FEEDBACK_COLLECTION = "service_feedbacks";
 
@@ -165,3 +168,14 @@ export const getSubmitterEmail = async (userId) => {
   const snapshot = await getDoc(doc(db, USERS_COLLECTION, userId));
   return snapshot.exists() ? snapshot.data().email ?? null : null;
 };
+
+// Permanently deletes a feedback and its ticket photo (photo first — the
+// Storage rule reads the doc to check the line). firestore.rules: operator on
+// the feedback's line.
+export const deleteFeedback = async (feedback) => {
+  await deleteReportPhotos([feedback.ticketPhotoPath]);
+  await deleteDoc(doc(db, FEEDBACK_COLLECTION, feedback.id));
+};
+
+// Bulk delete → { deleted: id[], failed: { id, error }[] }.
+export const deleteFeedbacks = (items) => deleteEach(items, deleteFeedback);

@@ -106,14 +106,16 @@ src/
     useFareGuides.js           # Firestore `fareGuides` (all lines — shared for now), sorted by order
     usePendingLostItemCount.js # live PENDING lost-item count on the line (Fleet Overview card)
     useLostItemChanges.js      # cheap "a report changed / arrived" signal (2 × limit-1 listeners)
-    useCursorPagination.js     # numbered pages over a Firestore cursor query (feedback, lost items)
+    useCursorPagination.js     # numbered pages over a Firestore cursor query (feedback, lost items); refetch() reloads the current page
+    useRowSelection.js         # table checkbox selection keyed by a reset key (filters/page) + headerProps for "select all"
     useGoogleMaps.js           # the ONE shared Maps loader (libraries: ["marker"]) + MAP_ID export
     useDrivingRoute.js         # debounced DirectionsService route for start → waypoints → end
   utils/                       # one-shot reads/writes and pure helpers
     format.js                  # toMillis, formatDateTime / DateTime24 / Date / Time24 / DateLong, formatDuration,
                                #   formatTravelTime, formatDistance, isIndexBuildingError, loadErrorMessage
     routes.js                  # routeLabel(route, fallback), shortRouteName(name, separator)
-    photos.js                  # resolvePhotoUrl(path, legacyUrl) — private Storage path or legacy URL
+    photos.js                  # resolvePhotoUrl(path, legacyUrl) — private Storage path or legacy URL; deleteReportPhotos(paths)
+    bulk.js                    # deleteEach(items, deleteOne) → { deleted, failed } (10 at a time), deleteFailureMessage
     activeBuses.js             # subscribeToActiveBuses (RTDB)
     unavailableBuses.js         # subscribeToUnavailableBuses (RTDB) + clearUnavailableBus callable ("Return to service")
     pushServices.js            # web push: enableWebPush (service worker + getToken → push_tokens/{uid}), disableWebPush
@@ -126,9 +128,9 @@ src/
     fareGuides.js              # FARE_GUIDE_SOURCES, prepareChartImage (resize), create/update/hide/reorder/delete
     directions.js              # fetchDrivingRoute (DirectionsService) + reverseGeocode (Geocoder)
     geo.js                     # haversineMeters, bestInsertIndex, parseHours/formatHours
-    feedback.js                # FEEDBACK_TAGS/STATUSES, feedbackCategories, fetchFeedbackPage/Stats/Trend, getFeedback, updateFeedbackReview
-    lostItems.js               # LOST_ITEM_STATUSES, fetchLostItemPage/Count, updateLostItemStatus, lostItemRef
-    trips.js                   # fetchTripPage/Stats, fetchAllTrips + buildTripsCsv/downloadCsv, tripRef, initials, shortName
+    feedback.js                # FEEDBACK_TAGS/STATUSES, feedbackCategories, fetchFeedbackPage/Stats/Trend, getFeedback, updateFeedbackReview, deleteFeedback(s)
+    lostItems.js               # LOST_ITEM_STATUSES, fetchLostItemPage/Count, updateLostItemStatus, lostItemRef, deleteLostItem(s)
+    trips.js                   # fetchTripPage/Stats, fetchAllTrips + buildTripsCsv/downloadCsv, tripRef, initials, shortName, deleteTrip(s)
   (operator)/                  # route-group folder for authenticated operator pages
     OperatorLogin.jsx          # login screen (outside the app shell)
     Dashboard.jsx              # "Fleet Overview" — live stat cards + FleetMap
@@ -148,6 +150,8 @@ src/
     NotificationBell.jsx       # header bell: unavailable buses + pending lost items + new feedback, preview popover, Clear
     Modal.jsx                  # reusable pop-up shell (Escape / backdrop to close)
     ConfirmDialog.jsx          # reusable destructive-action confirm
+    SelectCheckbox.jsx         # table row / header checkbox (indeterminate support)
+    SelectionBar.jsx           # "N selected · Clear · Delete selected" strip + last delete's error
     StatusPill.jsx             # pill with a dot, tones blue / amber / emerald / slate
     FeedbackStatusBadge.jsx    # New / Reviewed / Resolved (StatusPill)
     LostItemStatusBadge.jsx    # Pending / Item Found / Returned / Closed (StatusPill)
@@ -247,9 +251,9 @@ parent highlighted). To add a page, add one entry to `navItems` **and** register
 | Configure Route (return) | `/manage-route/new?returnOf=:id` | `(operator)/ConfigureRoute.jsx`   | reached only from the editor's "Save & Create Return Route" — source reversed, same stop names, saved as a new route |
 | Configure Route (edit)   | `/manage-route/:routeId/edit`    | `(operator)/ConfigureRoute.jsx`   | built — loads the route from Firestore |
 | Fare Guide               | `/fare-guide`                    | `(operator)/FareGuide.jsx`        | built — fare chart photos shown in the NEX app (Routes → Fare Guide): own rates / LTFRB matrix / government advisory; add, edit, replace photo, hide, reorder, delete |
-| Passenger Feedback       | `/feedback`                      | `(operator)/PassengerFeedback.jsx`| live — avg rating / total / 30-day trend (aggregation queries), status / route / category / date filters, cursor pagination, View Details with review (status + note); deep links `?status=new`, `?open=<id>` |
-| Lost Item Reports        | `/lost-items`                    | `(operator)/LostItemReports.jsx`  | live — Pending / Item Found / Returned / Closed cards (`count()`, follow the route filter, click to filter by status, kept live by `useLostItemChanges`), route / status filters, 5 per page, View Details with resolution (status + note); deep links `?status=PENDING`, `?open=<id>` |
-| End of Trip Reports      | `/end-reports`                   | `(operator)/EndOfTripReports.jsx` | live — total trips + average duration (aggregations), route / bus / conductor / date filters, infinite scroll, CSV export, full report with TripMap |
+| Passenger Feedback       | `/feedback`                      | `(operator)/PassengerFeedback.jsx`| live — avg rating / total / 30-day trend (aggregation queries), status / route / category / date filters, cursor pagination, View Details with review (status + note); delete (pop-up, or bulk via checkboxes on the page); deep links `?status=new`, `?open=<id>` |
+| Lost Item Reports        | `/lost-items`                    | `(operator)/LostItemReports.jsx`  | live — Pending / Item Found / Returned / Closed cards (`count()`, follow the route filter, click to filter by status, kept live by `useLostItemChanges`), route / status filters, 5 per page, View Details with resolution (status + note); delete (pop-up, or bulk via checkboxes on the page); deep links `?status=PENDING`, `?open=<id>` |
+| End of Trip Reports      | `/end-reports`                   | `(operator)/EndOfTripReports.jsx` | live — total trips + average duration (aggregations), route / bus / conductor / date filters, infinite scroll, CSV export, full report with TripMap; delete (pop-up, or bulk via checkboxes on the loaded rows) |
 | Account Settings         | `/settings`                      | `(operator)/AccountSettings.jsx`  | built — name, email, bus line, role; change password (current + new + confirm, ≥ 8 chars; re-authenticates first, other sessions signed out); sign out |
 | Operator Login           | `/login`                         | `(operator)/OperatorLogin.jsx`    | built; outside the app shell |
 
@@ -261,7 +265,7 @@ The visual style is fixed by the provided screenshots. New pages must match it �
 radii, spacing, typography. Copy patterns from existing pages (`ManageConductors.jsx`,
 `ManageRoute.jsx`, `ConfigureRoute.jsx`), and reuse the shared pieces before writing new ones:
 `StatusPill`, `FilterField` + `FILTER_CONTROL_CLASS`, `Pagination` + `useCursorPagination`,
-`DetailSection`, `PhotoTile`, `Modal`, `ConfirmDialog`.
+`DetailSection`, `PhotoTile`, `Modal`, `ConfirmDialog`, `SelectCheckbox` + `SelectionBar` + `useRowSelection`.
 
 The `frontend-design` skill (`.claude/skills/frontend-design`) is installed to raise UI quality
 (hierarchy, spacing, states, copy, accessibility) **within** this design system — it must never
@@ -466,6 +470,13 @@ app and bus-simulator force-refresh the ID token at trip start and retry once on
 - `lost_items/*`, `tickets/*` (flat, legacy) — no new uploads; read = operator. Old docs keep
   working through their token URLs.
 - Everything else denied.
+
+**Deleting reports** (feedback, lost items — dashboard delete / bulk delete): the client deletes the
+private photo paths **first** (`deleteReportPhotos`; not-found is ignored), then the Firestore doc —
+the repo's Storage delete rule `firestore.get`s the doc to check the line, so the doc must still
+exist. A photo error aborts that record (counted as failed, retryable). Legacy public-URL photos
+can't be deleted from the browser; `purgeOrphanPhotos` sweeps them after 366 days. Trips have no
+photos.
 
 ### Photo retention (`functions/photoRetention.js`)
 

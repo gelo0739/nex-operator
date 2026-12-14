@@ -8,12 +8,17 @@ import FeedbackDetailsModal from '../components/FeedbackDetailsModal';
 import FeedbackStatusBadge from '../components/FeedbackStatusBadge';
 import FilterField, { FILTER_CONTROL_CLASS } from '../components/FilterField';
 import Pagination from '../components/Pagination';
+import ConfirmDialog from '../components/ConfirmDialog';
+import SelectCheckbox from '../components/SelectCheckbox';
+import SelectionBar from '../components/SelectionBar';
 import { useAuth } from '../context/AuthContext';
 import useRoutes from '../hooks/useRoutes';
 import useCursorPagination from '../hooks/useCursorPagination';
+import useRowSelection from '../hooks/useRowSelection';
 import {
   FEEDBACK_STATUSES,
   FEEDBACK_TAGS,
+  deleteFeedbacks,
   feedbackCategories,
   feedbackStatus,
   fetchFeedbackPage,
@@ -21,6 +26,7 @@ import {
   fetchFeedbackTrend,
   getFeedback,
 } from '../utils/feedback';
+import { deleteFailureMessage } from '../utils/bulk';
 import { formatDateTime, loadErrorMessage } from '../utils/format';
 import { routeLabel } from '../utils/routes';
 
@@ -96,6 +102,7 @@ export default function PassengerFeedback() {
     error: pageError,
     knownPages,
     patchItem,
+    refetch,
   } = useCursorPagination({
     enabled: Boolean(busLine),
     queryKey,
@@ -106,6 +113,9 @@ export default function PassengerFeedback() {
   });
 
   // ---- stats (server-side aggregation) -------------------------------------
+  // `statsVersion` re-runs stats + trend after a delete without blanking them
+  // (same key until the new numbers arrive).
+  const [statsVersion, setStatsVersion] = useState(0);
   const [statsState, setStatsState] = useState({ key: null, data: null, error: null });
   useEffect(() => {
     if (!busLine) return undefined;
@@ -119,7 +129,7 @@ export default function PassengerFeedback() {
     return () => {
       cancelled = true;
     };
-  }, [busLine, queryKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busLine, queryKey, statsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Trend ignores the date range, so it only refetches when route/category change.
   const trendKey = JSON.stringify([busLine, filters.routeId, filters.category, reloadToken]);
@@ -136,7 +146,7 @@ export default function PassengerFeedback() {
     return () => {
       cancelled = true;
     };
-  }, [busLine, trendKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busLine, trendKey, statsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- derived view state --------------------------------------------------
   const statsLoading = statsState.key !== queryKey;
@@ -168,6 +178,43 @@ export default function PassengerFeedback() {
     setReloadToken((t) => t + 1);
     setPage(1);
   };
+
+  // ---- delete: bulk (checkboxes) or one feedback from its pop-up -------------
+  const selection = useRowSelection(`${queryKey}|${page}`);
+  const selectedItems = items.filter((f) => selection.isSelected(f.id));
+  // { items, fromModal, busy } — fromModal: the feedback whose pop-up asked, reopened on Cancel.
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [deleteError, setDeleteError] = useState(null);
+
+  const askDelete = (targets, fromModal = null) => {
+    setDeleteError(null);
+    setSelected(null);
+    setConfirmDelete({ items: targets, fromModal, busy: false });
+  };
+
+  const cancelDelete = () => {
+    if (confirmDelete?.busy) return;
+    if (confirmDelete?.fromModal) setSelected(confirmDelete.fromModal);
+    setConfirmDelete(null);
+  };
+
+  const runDelete = async () => {
+    const targets = confirmDelete.items;
+    setConfirmDelete((prev) => ({ ...prev, busy: true }));
+    const result = await deleteFeedbacks(targets);
+    setConfirmDelete(null);
+    selection.remove(result.deleted);
+    setDeleteError(deleteFailureMessage(result, 'feedback'));
+    if (result.deleted.length > 0) {
+      // Emptied this page → step back one; otherwise reload it in place.
+      const deletedHere = items.filter((f) => result.deleted.includes(f.id)).length;
+      if (page > 1 && deletedHere === items.length) setPage((p) => p - 1);
+      refetch();
+      setStatsVersion((v) => v + 1);
+    }
+  };
+
+  const deleteCount = confirmDelete?.items.length ?? 0;
 
   return (
     <MainLayout pageTitle="Passenger Feedback Management">
@@ -212,6 +259,16 @@ export default function PassengerFeedback() {
       {activeFilterCount > 0 && (
         <p className="-mt-3 text-xs text-slate-500">Stats reflect the active filters.</p>
       )}
+
+      <SelectionBar
+        count={selection.count}
+        noun="feedback entry"
+        pluralNoun="feedback entries"
+        onClear={selection.clear}
+        onDelete={() => askDelete(selectedItems)}
+        error={deleteError}
+        onDismissError={() => setDeleteError(null)}
+      />
 
       {/* RECENT FEEDBACK */}
       <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm overflow-auto mb-6">
@@ -309,8 +366,9 @@ export default function PassengerFeedback() {
 
         {/* DYNAMIC SCROLL CONTAINER WITH STICKY HEADER */}
         <div className="overflow-x-auto max-h-[calc(100vh-430px)] min-h-[220px] overflow-y-auto">
-          <table className="w-full text-left table-fixed min-w-[880px]">
+          <table className="w-full text-left table-fixed min-w-[920px]">
             <colgroup>
+              <col className="w-[48px]" />
               <col className="w-[160px]" />
               <col className="w-[115px]" />
               <col className="w-[150px]" />
@@ -320,6 +378,9 @@ export default function PassengerFeedback() {
             </colgroup>
             <thead className="bg-[#eef1fb] border-y border-slate-200/70 sticky top-0 z-10">
               <tr className="text-[11px] text-slate-500 uppercase font-semibold tracking-wider">
+                <th className="pl-5 pr-1 py-3 bg-[#eef1fb]">
+                  <SelectCheckbox {...selection.headerProps(items.map((f) => f.id))} label="Select all feedback on this page" />
+                </th>
                 <th className="px-5 py-3 text-center bg-[#eef1fb]">Date</th>
                 <th className="px-5 py-3 bg-[#eef1fb]">Rating</th>
                 <th className="px-5 py-3 bg-[#eef1fb]">Category</th>
@@ -332,7 +393,19 @@ export default function PassengerFeedback() {
               {items.map((feedback) => {
                 const categories = feedbackCategories(feedback);
                 return (
-                  <tr key={feedback.id} className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+                  <tr
+                    key={feedback.id}
+                    className={`border-b border-slate-100 hover:bg-slate-50 transition-colors ${
+                      selection.isSelected(feedback.id) ? 'bg-blue-50/40' : ''
+                    }`}
+                  >
+                    <td className="pl-5 pr-1 py-5">
+                      <SelectCheckbox
+                        checked={selection.isSelected(feedback.id)}
+                        onChange={() => selection.toggle(feedback.id)}
+                        label={`Select feedback from ${formatDateTime(feedback.createdAt)}`}
+                      />
+                    </td>
                     <td className="px-5 py-5 text-sm font-medium text-slate-900 text-center whitespace-nowrap">
                       {formatDateTime(feedback.createdAt)}
                     </td>
@@ -375,7 +448,7 @@ export default function PassengerFeedback() {
 
               {items.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-14 text-center">
+                  <td colSpan={7} className="px-5 py-14 text-center">
                     {pageLoading ? (
                       <p className="text-sm text-slate-500">Loading feedback…</p>
                     ) : pageError ? (
@@ -432,6 +505,17 @@ export default function PassengerFeedback() {
           feedback={selected}
           onClose={() => setSelected(null)}
           onReviewSaved={(patch) => handleReviewSaved(selected.id, patch)}
+          onDelete={() => askDelete([selected], selected)}
+        />
+      )}
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={deleteCount === 1 ? 'Delete this feedback?' : `Delete ${deleteCount} feedback entries?`}
+          message={`${deleteCount === 1 ? 'The comment and its ticket photo are' : 'The comments and their ticket photos are'} permanently removed and no longer count toward ratings. This can’t be undone.`}
+          confirmLabel={confirmDelete.busy ? 'Deleting…' : deleteCount === 1 ? 'Delete Feedback' : `Delete ${deleteCount} Entries`}
+          onConfirm={confirmDelete.busy ? () => {} : runDelete}
+          onCancel={cancelDelete}
         />
       )}
     </MainLayout>
