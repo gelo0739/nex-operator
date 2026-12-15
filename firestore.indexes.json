@@ -635,53 +635,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "endTime",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "trips",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "line",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "durationSeconds",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "trips",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "line",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "endTime",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "durationSeconds",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "trips",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "line",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "routeId",
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -699,7 +653,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "routeId",
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -717,7 +671,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "routeId",
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -735,11 +689,15 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "conductorId",
+          "fieldPath": "line",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "line",
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "routeId",
           "order": "ASCENDING"
         },
         {
@@ -753,11 +711,15 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "conductorId",
+          "fieldPath": "line",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "line",
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "routeId",
           "order": "ASCENDING"
         },
         {
@@ -771,11 +733,15 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "conductorId",
+          "fieldPath": "line",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "line",
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "routeId",
           "order": "ASCENDING"
         },
         {
@@ -798,10 +764,6 @@
         },
         {
           "fieldPath": "line",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "routeId",
           "order": "ASCENDING"
         },
         {
@@ -823,6 +785,106 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "endTime",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "trips",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "conductorId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "durationSeconds",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "trips",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "conductorId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "endTime",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "durationSeconds",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "trips",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "conductorId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "routeId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "endTime",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "trips",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "conductorId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "routeId",
           "order": "ASCENDING"
         },
@@ -842,6 +904,10 @@
         },
         {
           "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -868,6 +934,10 @@
         },
         {
           "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -889,6 +959,10 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "durationSeconds",
           "order": "ASCENDING"
         }
@@ -904,6 +978,10 @@
         },
         {
           "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -926,6 +1004,10 @@
         },
         {
           "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -951,6 +1033,10 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "routeId",
           "order": "ASCENDING"
         },
@@ -970,6 +1056,10 @@
         },
         {
           "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -1003,77 +1093,7 @@
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "endTime",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "trips",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "busId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "conductorId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "line",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "durationSeconds",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "trips",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "busId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "conductorId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "line",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "endTime",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "durationSeconds",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "collectionGroup": "trips",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "busId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "conductorId",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "line",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "routeId",
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {
@@ -1099,6 +1119,96 @@
           "order": "ASCENDING"
         },
         {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "durationSeconds",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "trips",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "busId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "conductorId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "endTime",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "durationSeconds",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "trips",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "busId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "conductorId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "routeId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "endTime",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "trips",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "busId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "conductorId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        },
+        {
           "fieldPath": "routeId",
           "order": "ASCENDING"
         },
@@ -1122,6 +1232,10 @@
         },
         {
           "fieldPath": "line",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
           "order": "ASCENDING"
         },
         {

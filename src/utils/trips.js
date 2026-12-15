@@ -30,11 +30,14 @@ const startOfNextDay = (yyyyMmDd) => {
   return Timestamp.fromDate(date);
 };
 
-// Filters → constraints shared by the list and the stats. Every combination is
-// backed by a `trips` index in firestore.indexes.json (list: … endTime DESC;
-// average: … [endTime ASC,] durationSeconds ASC).
+// Filters → constraints shared by the list, the stats and the CSV. Only
+// completed trips are reports: a trip cut short by Mark as Unavailable
+// (status "unavailable") stays in the conductor's own history but is left out
+// here. Every combination is backed by a `trips` index in
+// firestore.indexes.json (line, status, …; list: … endTime DESC; average:
+// … [endTime ASC,] durationSeconds ASC).
 const filterConstraints = (line, { routeId, busId, conductorId, from, to } = {}) => {
-  const constraints = [where("line", "==", line)];
+  const constraints = [where("line", "==", line), where("status", "==", "completed")];
   if (routeId) constraints.push(where("routeId", "==", routeId));
   if (busId) constraints.push(where("busId", "==", busId));
   if (conductorId) constraints.push(where("conductorId", "==", conductorId));
