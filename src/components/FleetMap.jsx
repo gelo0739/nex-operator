@@ -4,7 +4,6 @@ import { Bus, CalendarClock, Clock, Gauge, Loader2, Maximize2, Route as RouteIco
 import useGoogleMaps, { MAP_ID } from '../hooks/useGoogleMaps';
 import AdvancedMarker from './AdvancedMarker';
 import MapPin from './MapPin';
-import FloatingOverlay from './FloatingOverlay';
 import LiveElapsed from './LiveElapsed';
 import { getRoute } from '../utils/routeServices';
 import { formatDateTime, formatDuration } from '../utils/format';
@@ -30,9 +29,6 @@ const AHEAD_LINE = {
   zIndex: 1,
   icons: [{ icon: { path: 'M 0,-1 0,1', strokeOpacity: 0.7, strokeColor: '#3b82f6', scale: 4 }, offset: '0', repeat: '16px' }],
 };
-
-// Pop-up sits this many px above the bus position (clears the lifted pin).
-const POPUP_OFFSET_Y = 58;
 
 const EMPTY_LIST = [];
 
@@ -77,13 +73,14 @@ function InfoRow({ icon: Icon, label, children }) {
 /**
  * Live fleet map: one pin per live bus. Click a bus to focus it — the pin
  * lifts, the map zooms in and follows it, its route is drawn (covered vs
- * ahead) and a pop-up shows speed, conductor and time on the trip. Unfocus
+ * ahead) and a details card in the map's top-right corner shows speed,
+ * conductor and time on the trip (kept off the bus, so its route stays visible). Unfocus
  * (same pin, ✕, empty map, or Esc) zooms back out to where you were.
  *
  * `unavailableBuses` (with a position) get a red pin where the conductor
  * marked them unavailable. Which one is focused is controlled by the parent
  * (`focusedUnavailableId` / `onFocusUnavailable`, kept in the page URL so the
- * notification bell can link to it); its pop-up offers `onReturnToService`.
+ * notification bell can link to it); its card offers `onReturnToService`.
  */
 export default function FleetMap({
   buses,
@@ -228,17 +225,9 @@ export default function FleetMap({
     onFocusUnavailable?.(bus.busId);
   };
 
-  // A click inside the pop-up also reaches the map's click handler (which
-  // unfocuses). Mark presses that start in the pop-up so the map ignores them.
-  // (Stopping propagation instead would also block React's own onClick
-  // handlers, e.g. the ✕ button, since React listens at the app root.)
-  // The mark expires after 1.5 s, so a pop-up click the map never sees can't
-  // swallow a later, real map click.
-  const popupPressAtRef = useRef(0);
-  const handleMapClick = (event) => {
-    const pressedInPopup = event?.domEvent && event.domEvent.timeStamp - popupPressAtRef.current < 1500;
-    popupPressAtRef.current = 0;
-    if (pressedInPopup) return;
+  // A click on empty map unfocuses. (The details card sits outside the map,
+  // so its clicks never reach this.)
+  const handleMapClick = () => {
     if (anyFocused) unfocusAll();
   };
 
@@ -310,114 +299,110 @@ export default function FleetMap({
           );
         })}
 
-        {popupTarget && (
-          <FloatingOverlay position={{ lat: popupTarget.lat, lng: popupTarget.lng }} offsetY={POPUP_OFFSET_Y}>
-            {focusedUnavailable ? (
-              <div
-                onPointerDown={(event) => {
-                  popupPressAtRef.current = event.timeStamp;
-                }}
-                className="w-64 bg-white rounded-2xl shadow-xl shadow-slate-900/20 border border-slate-200/70 overflow-hidden transition duration-200 ease-out starting:opacity-0 starting:translate-y-1 motion-reduce:transition-none"
-              >
-                <div className="flex items-start gap-2.5 px-4 pt-3 pb-2.5 bg-red-50/70 border-b border-red-100">
-                  <div className="w-8 h-8 shrink-0 rounded-xl bg-red-600 text-white flex items-center justify-center">
-                    <TriangleAlert className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-slate-950">{focusedUnavailable.busId}</p>
-                    <p className="flex items-center gap-1.5 text-[11px] font-medium text-red-700">
-                      <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                      Unavailable
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onFocusUnavailable?.(null)}
-                    aria-label="Close"
-                    title="Close (Esc)"
-                    className="p-1 -mr-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-lg cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="flex flex-col gap-2 px-4 py-3">
-                  <InfoRow icon={UserRound} label="Reported by">
-                    {reportedBy}
-                  </InfoRow>
-                  <InfoRow icon={RouteIcon} label="Route">
-                    <span title={focusedUnavailable.routeName ?? ''}>{focusedUnavailable.routeName || '—'}</span>
-                  </InfoRow>
-                  <InfoRow icon={CalendarClock} label="Marked">
-                    {formatDateTime(focusedUnavailable.unavailableAt)}
-                  </InfoRow>
-                  <InfoRow icon={Clock} label="Out for">
-                    <LiveElapsed since={focusedUnavailable.unavailableAt} format={formatDuration} />
-                  </InfoRow>
-                </div>
-                <p className="px-4 text-[10px] text-slate-400">Pin shows where the bus was marked unavailable.</p>
-                {onReturnToService && (
-                  <div className="px-4 pt-2.5 pb-3">
-                    <button
-                      type="button"
-                      onClick={() => onReturnToService(focusedUnavailable)}
-                      className="w-full flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 px-4 py-2 bg-white hover:bg-slate-50 rounded-xl border border-slate-200 transition-colors cursor-pointer"
-                    >
-                      <Wrench className="w-3.5 h-3.5" />
-                      Return to service
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
+      </GoogleMap>
+
+      {/* Focused bus details: top-right corner, clear of the bus and its route */}
+      {popupTarget && (
+        <div className="absolute top-3 right-3 z-10">
+          {focusedUnavailable ? (
             <div
-              onPointerDown={(event) => {
-                popupPressAtRef.current = event.timeStamp;
-              }}
               className="w-64 bg-white rounded-2xl shadow-xl shadow-slate-900/20 border border-slate-200/70 overflow-hidden transition duration-200 ease-out starting:opacity-0 starting:translate-y-1 motion-reduce:transition-none"
             >
-              <div className="flex items-start gap-2.5 px-4 pt-3 pb-2.5 bg-blue-50/70 border-b border-blue-100">
-                <div className="w-8 h-8 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center">
-                  <Bus className="w-4 h-4" />
+              <div className="flex items-start gap-2.5 px-4 pt-3 pb-2.5 bg-red-50/70 border-b border-red-100">
+                <div className="w-8 h-8 shrink-0 rounded-xl bg-red-600 text-white flex items-center justify-center">
+                  <TriangleAlert className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-bold text-slate-950">{focusedBus.busId}</p>
-                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none" />
-                    Live
+                  <p className="text-sm font-bold text-slate-950">{focusedUnavailable.busId}</p>
+                  <p className="flex items-center gap-1.5 text-[11px] font-medium text-red-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                    Unavailable
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setFocusedId(null)}
-                  aria-label="Unfocus bus"
-                  title="Unfocus (Esc)"
+                  onClick={() => onFocusUnavailable?.(null)}
+                  aria-label="Close"
+                  title="Close (Esc)"
                   className="p-1 -mr-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-lg cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div className="flex flex-col gap-2 px-4 py-3">
-                <InfoRow icon={Gauge} label="Speed">
-                  {Number.isFinite(focusedBus.speed) ? `${focusedBus.speed.toFixed(0)} km/h` : '—'}
-                </InfoRow>
-                <InfoRow icon={UserRound} label="Conductor">
-                  {conductorName || 'Unknown'}
-                </InfoRow>
-                <InfoRow icon={Clock} label="On trip">
-                  <LiveElapsed since={focusedBus.tripStartedAt} format={formatDuration} />
+                <InfoRow icon={UserRound} label="Reported by">
+                  {reportedBy}
                 </InfoRow>
                 <InfoRow icon={RouteIcon} label="Route">
-                  <span title={focusedBus.routeName ?? ''}>{focusedBus.routeName || 'No route assigned'}</span>
+                  <span title={focusedUnavailable.routeName ?? ''}>{focusedUnavailable.routeName || '—'}</span>
+                </InfoRow>
+                <InfoRow icon={CalendarClock} label="Marked">
+                  {formatDateTime(focusedUnavailable.unavailableAt)}
+                </InfoRow>
+                <InfoRow icon={Clock} label="Out for">
+                  <LiveElapsed since={focusedUnavailable.unavailableAt} format={formatDuration} />
                 </InfoRow>
               </div>
-              <p className="px-4 pb-3 text-[10px] text-slate-400">
-                Updated <LiveElapsed since={focusedBus.lastUpdated} format={formatUpdatedAgo} />
-              </p>
+              <p className="px-4 text-[10px] text-slate-400">Pin shows where the bus was marked unavailable.</p>
+              {onReturnToService && (
+                <div className="px-4 pt-2.5 pb-3">
+                  <button
+                    type="button"
+                    onClick={() => onReturnToService(focusedUnavailable)}
+                    className="w-full flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 px-4 py-2 bg-white hover:bg-slate-50 rounded-xl border border-slate-200 transition-colors cursor-pointer"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    Return to service
+                  </button>
+                </div>
+              )}
             </div>
-            )}
-          </FloatingOverlay>
-        )}
-      </GoogleMap>
+          ) : (
+          <div
+            className="w-64 bg-white rounded-2xl shadow-xl shadow-slate-900/20 border border-slate-200/70 overflow-hidden transition duration-200 ease-out starting:opacity-0 starting:translate-y-1 motion-reduce:transition-none"
+          >
+            <div className="flex items-start gap-2.5 px-4 pt-3 pb-2.5 bg-blue-50/70 border-b border-blue-100">
+              <div className="w-8 h-8 shrink-0 rounded-xl bg-blue-600 text-white flex items-center justify-center">
+                <Bus className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-slate-950">{focusedBus.busId}</p>
+                <p className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none" />
+                  Live
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFocusedId(null)}
+                aria-label="Unfocus bus"
+                title="Unfocus (Esc)"
+                className="p-1 -mr-1 text-slate-400 hover:text-slate-700 hover:bg-white rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="flex flex-col gap-2 px-4 py-3">
+              <InfoRow icon={Gauge} label="Speed">
+                {Number.isFinite(focusedBus.speed) ? `${focusedBus.speed.toFixed(0)} km/h` : '—'}
+              </InfoRow>
+              <InfoRow icon={UserRound} label="Conductor">
+                {conductorName || 'Unknown'}
+              </InfoRow>
+              <InfoRow icon={Clock} label="On trip">
+                <LiveElapsed since={focusedBus.tripStartedAt} format={formatDuration} />
+              </InfoRow>
+              <InfoRow icon={RouteIcon} label="Route">
+                <span title={focusedBus.routeName ?? ''}>{focusedBus.routeName || 'No route assigned'}</span>
+              </InfoRow>
+            </div>
+            <p className="px-4 pb-3 text-[10px] text-slate-400">
+              Updated <LiveElapsed since={focusedBus.lastUpdated} format={formatUpdatedAgo} />
+            </p>
+          </div>
+          )}
+      </div>
+    )}
 
       {/* Fit all */}
       {allPoints.length > 0 && !anyFocused && (

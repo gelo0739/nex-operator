@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BusFront, CheckCircle2, FilePenLine, Filter, Plus, Search, UserRound, Users, X } from 'lucide-react';
+import { ArrowDownZA, ArrowUpAZ, BusFront, CheckCircle2, FilePenLine, Filter, Plus, Search, UserRound, Users, X } from 'lucide-react';
 import MainLayout from '../components/MainLayout';
 import ConductorFormModal from '../components/ConductorFormModal';
 import { useAuth } from '../context/AuthContext';
@@ -10,10 +10,20 @@ import useRoutes from '../hooks/useRoutes';
 const PAGE_SIZE = 10;
 const STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
-  { value: 'active', label: 'Active on Route' },
-  { value: 'inactive', label: 'Inactive' },
+  { value: 'active', label: 'On trip' },
+  { value: 'inactive', label: 'Not on trip' },
 ];
 const EMPTY_FILTERS = { name: '', routeId: 'all', status: 'all' };
+
+// Case-insensitive, numbers by value ("Conductor 2" before "Conductor 10").
+const compareText = (a, b) =>
+  String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true, sensitivity: 'base' });
+
+// The label a route has in the route filter.
+const routeOptionLabel = (route) =>
+  route.startDestination && route.endDestination
+    ? `${route.startDestination} to ${route.endDestination}`
+    : route.name;
 
 const selectClass =
   'h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 cursor-pointer';
@@ -39,7 +49,7 @@ function StatusBadge({ active }) {
       }`}
     >
       <span className={`w-2 h-2 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-      {active ? 'Active on Route' : 'Inactive'}
+      {active ? 'On trip' : 'Not on trip'}
     </span>
   );
 }
@@ -53,10 +63,13 @@ export default function ManageConductors() {
     liveBuses.filter((b) => b.conductorId).map((b) => [b.conductorId, b]),
   );
   const { routes } = useRoutes(busLine);
+  // alphabetical by the label the route filter shows
+  const routeOptions = [...routes].sort((a, b) => compareText(routeOptionLabel(a), routeOptionLabel(b)));
 
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [page, setPage] = useState(1);
+  const [sortDir, setSortDir] = useState('asc'); // conductor name: 'asc' A→Z | 'desc' Z→A
   const [modal, setModal] = useState(null); // null | { mode: 'add' } | { mode: 'edit', conductorId }
 
   const activeCount = conductors.filter((c) => activeByConductor.has(c.id)).length;
@@ -73,6 +86,10 @@ export default function ManageConductors() {
     if (filters.routeId !== 'all' && assignment?.routeId !== filters.routeId) return false;
     return true;
   });
+  filtered.sort((a, b) => {
+    const order = compareText(a.name || a.email, b.name || b.email);
+    return sortDir === 'asc' ? order : -order;
+  });
 
   const activeFilterCount =
     (search ? 1 : 0) + (filters.routeId !== 'all' ? 1 : 0) + (filters.status !== 'all' ? 1 : 0);
@@ -82,6 +99,11 @@ export default function ManageConductors() {
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const firstShown = filtered.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const lastShown = (currentPage - 1) * PAGE_SIZE + pageRows.length;
+
+  const toggleSort = () => {
+    setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'));
+    setPage(1);
+  };
 
   const updateFilter = (patch) => {
     setFilters((prev) => ({ ...prev, ...patch }));
@@ -124,7 +146,7 @@ export default function ManageConductors() {
             <CheckCircle2 className="w-8 h-8" />
           </div>
           <div>
-            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Currently Active</p>
+            <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Currently On Trip</p>
             <h2 className="text-5xl font-black text-slate-950 tracking-tighter">{loading ? '–' : activeCount}</h2>
           </div>
         </div>
@@ -174,11 +196,9 @@ export default function ManageConductors() {
               className={selectClass}
             >
               <option value="all">All routes</option>
-              {routes.map((route) => (
+              {routeOptions.map((route) => (
                 <option key={route.id} value={route.id}>
-                  {route.startDestination && route.endDestination
-                    ? `${route.startDestination} to ${route.endDestination}`
-                    : route.name}
+                  {routeOptionLabel(route)}
                 </option>
               ))}
             </select>
@@ -211,7 +231,18 @@ export default function ManageConductors() {
           <table className="w-full text-left table-auto">
             <thead className="border-y border-slate-100">
               <tr className="text-[11px] text-slate-500 uppercase font-semibold tracking-wider">
-                <th className="px-5 py-4 min-w-[280px] pl-20">Conductor</th>
+                <th className="px-5 py-4 min-w-[280px] pl-20" aria-sort={sortDir === 'asc' ? 'ascending' : 'descending'}>
+                  <button
+                    type="button"
+                    onClick={toggleSort}
+                    title={sortDir === 'asc' ? 'Sorted A to Z — click for Z to A' : 'Sorted Z to A — click for A to Z'}
+                    className="inline-flex items-center gap-1.5 uppercase font-semibold tracking-wider text-slate-500 hover:text-blue-700 cursor-pointer"
+                  >
+                    Conductor
+                    {sortDir === 'asc' ? <ArrowUpAZ className="w-3.5 h-3.5" /> : <ArrowDownZA className="w-3.5 h-3.5" />}
+                    <span className="sr-only">{sortDir === 'asc' ? '(A to Z)' : '(Z to A)'}</span>
+                  </button>
+                </th>
                 <th className="px-5 py-4">Status</th>
                 <th className="px-5 py-4">Assigned Bus</th>
                 <th className="px-5 py-4 text-center">Actions</th>
