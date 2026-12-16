@@ -99,6 +99,13 @@ export default function ManageRoute() {
         </div>
       ) : (
         <>
+          <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-5 w-40">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Routes</p>
+            <p className="text-4xl font-black text-slate-950 tracking-tighter mt-1">{visibleRoutes.length}</p>
+          </div>
+
+          <div className="border-t border-slate-200 max-w-[216px]" />
+
           {deleteError && (
             <div className="max-w-3xl rounded-xl bg-red-50 border border-red-100 px-4 py-3 text-xs font-medium text-red-700">
               {deleteError}
@@ -125,13 +132,6 @@ export default function ManageRoute() {
               <p className="text-xs text-slate-500 mt-1">Click “Add New Route” to create the first route on the {busLine} line.</p>
             </div>
           )}
-
-          <div className="border-t border-slate-200 max-w-[216px]" />
-
-          <div className="bg-white rounded-2xl border border-slate-200/60 shadow-sm p-5 w-40">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Routes</p>
-            <p className="text-4xl font-black text-slate-950 tracking-tighter mt-1">{visibleRoutes.length}</p>
-          </div>
         </>
       )}
 

@@ -167,7 +167,7 @@ src/
     BusFormModal.jsx           # add/edit/delete bus form
     ConductorFormModal.jsx     # add / edit / reset password / delete conductor + one-time credentials panel
     FareGuideFormModal.jsx     # add / edit fare guide: type, title, effective date, description, photo
-    FleetMap.jsx               # live fleet map: focus/follow a bus, covered/ahead route, pop-up
+    FleetMap.jsx               # live fleet map: focus/follow a bus, covered/ahead route, details card (top-right)
     TripMap.jsx                # completed trip start/end over its planned route
     RouteEditorMap.jsx         # editable route map: draggable pins, polyline, time/distance callout, pick mode
     RouteStopList.jsx          # sortable Start → waypoints → End list (dnd-kit)
@@ -243,8 +243,8 @@ parent highlighted). To add a page, add one entry to `navItems` **and** register
 
 | Label                    | Route                            | File                              | Status |
 | ------------------------ | -------------------------------- | --------------------------------- | ------ |
-| Fleet Overview           | `/dashboard`                     | `(operator)/Dashboard.jsx`        | live — Active / Inactive (line buses − live) / conductors / pending lost items; red "N buses marked unavailable" strip with **Return to service** (ConfirmDialog → `clearUnavailableBus`); `FleetMap` of the line's live buses (click to focus + follow, route covered vs ahead, pop-up with speed, conductor, time on trip, route) plus red unavailable pins (pop-up: reported by, route, since, Return to service) |
-| Manage Conductors        | `/manage-conductors`             | `(operator)/ManageConductors.jsx` | live — conductors on the line, status/bus from RTDB; filters, pagination; add / edit / reset password / delete |
+| Fleet Overview           | `/dashboard`                     | `(operator)/Dashboard.jsx`        | live — Active / Inactive (line buses − live) / conductors / pending lost items; red "N buses marked unavailable" strip with **Return to service** (ConfirmDialog → `clearUnavailableBus`); `FleetMap` of the line's live buses (click to focus + follow, route covered vs ahead, a details card in the map's **top-right corner** — not over the bus, so the route stays visible — with speed, conductor, time on trip, route) plus red unavailable pins (same corner card: reported by, route, since, Return to service) |
+| Manage Conductors        | `/manage-conductors`             | `(operator)/ManageConductors.jsx` | live — conductors on the line, status (**On trip** / **Not on trip** — whether their bus is live in RTDB) / bus from RTDB; name sort A→Z / Z→A (click the Conductor header); filters (route list alphabetical by its "start to end" label), pagination; add / edit / reset password / delete |
 | Manage Bus               | `/manage-bus`                    | `(operator)/ManageBus.jsx`        | live — `buses` on the line, ACTIVE when live in RTDB, UNAVAILABLE (red) when in `unavailableBuses`; **Mark as Unavailable** (not while on a route) / **Mark as Available** in the edit pop-up's Status box (ConfirmDialog, then back to the pop-up); add / edit (plate, model) / delete (blocked while live) |
 | Manage Route             | `/manage-route`                  | `(operator)/ManageRoute.jsx`      | live — `routes` on the line; edit / delete (blocked while a live bus is on it) |
 | Configure Route (new)    | `/manage-route/new`              | `(operator)/ConfigureRoute.jsx`   | built — not in sidebar |
@@ -404,7 +404,7 @@ Realtime Database:
   The NEX conductor map and this dashboard subscribe to the same node.
   The dashboard reads it via `useUnavailableBuses(busLine)` (`utils/unavailableBuses.js`, SDK
   loaded on demand): the bell lists entries newer than `notificationsClearedAt` and links to
-  `/dashboard?unavailable=<busId>`, which focuses the red pin + pop-up (Return to service) on `FleetMap`.
+  `/dashboard?unavailable=<busId>`, which focuses the red pin + its details card (Return to service) on `FleetMap`.
 
 ## Security rules
 
